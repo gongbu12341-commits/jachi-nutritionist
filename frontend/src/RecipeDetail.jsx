@@ -1,0 +1,260 @@
+import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { Star, MessageCircle, User, ArrowLeft, Send, Eye, Loader2, ThumbsUp } from 'lucide-react';
+
+import { getPost, createComment, ratePost, unratePost, toggleLike } from './api';
+import { formatRelativeTime } from './utils';
+import { useAuthGuard } from './useAuthGuard';
+
+const RecipeDetail = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const requireLogin = useAuthGuard(); // 💡 눈팅은 자유, 액션은 로그인 필수
+
+  const [post, setPost] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [inputText, setInputText] = useState('');
+  const [commentList, setCommentList] = useState([]);
+
+  // ⭐ 게시글 단위 별점 (스키마 변경: 댓글 별점 → Post_rating 테이블로 분리)
+  const [myStar, setMyStar] = useState(0);       // 내가 선택한 별점
+  const [hoverStar, setHoverStar] = useState(0); // 마우스 오버 미리보기
+
+  // 👍 좋아요 (Post_like 테이블: 유저당 1회, 다시 누르면 취소되는 토글)
+  const [liked, setLiked] = useState(false);
+  const [isLiking, setIsLiking] = useState(false); // 연타 방지
+
+  // 💡 GET /posts/{id} (조회수 증가 포함)
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const loadPost = async () => {
+      setIsLoading(true);
+      try {
+        const data = await getPost(id);
+        setPost(data);
+        setCommentList(data?.comments ?? []);
+        setLiked(data?.liked ?? false);   // 서버가 알려주는 내 좋아요 여부
+        setMyStar(data?.my_star ?? 0);    // 서버가 알려주는 내 별점 (없으면 0)
+      } catch (err) {
+        console.error('게시글 로딩 실패:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    loadPost();
+  }, [id]);
+
+  // 💡 댓글 작성: POST /posts/{id}/comments
+  //    스키마 변경으로 댓글에는 더 이상 별점(rating)이 없습니다.
+  const handleAddComment = async () => {
+    if (!requireLogin()) return; // 💬 댓글은 로그인 필수
+    if (inputText.trim() === '') return;
+    try {
+      const newComment = await createComment(id, inputText);
+      setCommentList((prev) => [...prev, newComment]);
+      setInputText('');
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  // 👍 좋아요 토글: POST /posts/{id}/like
+  //    Post_like는 (user_id, post_id) 복합 PK → 중복 좋아요가 원천 차단되고,
+  //    이미 눌렀으면 취소(DELETE) 처리됩니다.
+  const handleToggleLike = async () => {
+    if (!requireLogin()) return; // 👍 좋아요는 로그인 필수 (Post_like에 user_id 필요)
+    if (isLiking) return;
+    setIsLiking(true);
+    try {
+      const result = await toggleLike(id);
+      setLiked(result.liked);
+      setPost((prev) => ({ ...prev, like_count: result.like_count }));
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setIsLiking(false);
+    }
+  };
+
+  // ⭐ 별점 등록/변경/취소
+  //    - 새 별 클릭        → PUT /posts/{id}/rating (등록 또는 UPSERT 갱신)
+  //    - 이미 준 별 재클릭 → DELETE /posts/{id}/rating (취소)
+  const [isRating, setIsRating] = useState(false); // 연타 방지
+  const handleRate = async (star) => {
+    if (!requireLogin()) return; // ⭐ 별점은 로그인 필수 (Post_rating에 user_id 필요)
+    if (isRating) return;
+    setIsRating(true);
+    try {
+      const result = star === myStar
+        ? await unratePost(id)   // 같은 별을 다시 누르면 취소
+        : await ratePost(id, star);
+      setMyStar(result.my_star);
+      setPost((prev) => ({ ...prev, avg_star: result.avg_star, rating_count: result.rating_count }));
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setIsRating(false);
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') handleAddComment();
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-gray-400">
+        <Loader2 size={40} className="animate-spin mb-4 text-orange-300" />
+        <p className="font-bold">게시글을 불러오는 중...</p>
+      </div>
+    );
+  }
+
+  if (!post) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh]">
+        <h2 className="text-2xl font-bold text-gray-500 mb-4">게시글을 찾을 수 없습니다. 🤔</h2>
+        <button onClick={() => navigate(-1)} className="px-6 py-2 bg-orange-400 text-white rounded-full font-bold">뒤로 가기</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-4xl mx-auto p-4 sm:p-6 pt-10 animate-in fade-in duration-300">
+
+      <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-gray-500 mb-6 hover:text-orange-600 transition-colors font-bold">
+        <ArrowLeft size={20} /> <span>목록으로 돌아가기</span>
+      </button>
+
+      <div className="bg-white rounded-[30px] sm:rounded-[40px] shadow-sm border border-orange-50 overflow-hidden">
+
+        {/* 💡 img → image_url */}
+        {post.image_url && post.image_url.length > 0 ? (
+          <img src={post.image_url} alt={post.title} className="w-full h-64 sm:h-80 object-cover" />
+        ) : (
+          <div className="w-full h-64 sm:h-80 bg-gray-100 flex items-center justify-center text-gray-400 font-bold">
+            이미지가 없는 게시글입니다.
+          </div>
+        )}
+
+        <div className="p-6 sm:p-10">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-black text-gray-800 mb-2">{post.title}</h1>
+              <div className="flex items-center gap-3 text-sm sm:text-base text-gray-500 font-medium flex-wrap">
+                {/* 💡 rating → avg_star (Post_rating AVG), 참여 수(rating_count)도 함께 표시 */}
+                <span className="flex items-center gap-1 text-orange-400 font-bold">
+                  <Star size={18} fill="currentColor" /> {post.avg_star} ({post.rating_count})
+                </span>
+                <span>|</span>
+                <span className="flex items-center gap-1"><User size={16} /> {post.author_name}</span>
+                <span>|</span>
+                <span className="flex items-center gap-1"><Eye size={16} /> {post.view_count}</span>
+                <span className="text-gray-400">{formatRelativeTime(post.created_at)}</span>
+              </div>
+            </div>
+
+            {/* 💡 category → category_name, price → recipe_price */}
+            {post.category_name === '레시피' && (
+              <div className="text-xl sm:text-2xl font-bold text-orange-600 bg-orange-50 px-4 py-2 rounded-xl">
+                예상 비용: {(post.recipe_price || 0).toLocaleString()}원
+              </div>
+            )}
+          </div>
+
+          <hr className="my-8 border-gray-100" />
+
+          <div className="text-gray-700 leading-relaxed text-base sm:text-lg mb-10 break-keep">
+            {post.content}
+          </div>
+
+          {/* 👍 좋아요 버튼 (신규): Post_like 토글 - 누르면 +1, 다시 누르면 취소 */}
+          <div className="flex justify-center mb-6">
+            <button
+              onClick={handleToggleLike}
+              disabled={isLiking}
+              className={`flex items-center gap-2 px-8 py-3 rounded-full font-black text-base border-2 transition-all shadow-sm hover:scale-105 active:scale-95 ${
+                liked
+                  ? 'bg-orange-500 border-orange-500 text-white'
+                  : 'bg-white border-orange-200 text-orange-500 hover:bg-orange-50'
+              }`}
+            >
+              <ThumbsUp size={20} className={liked ? 'fill-white' : ''} />
+              좋아요 {post.like_count}
+            </button>
+          </div>
+
+          {/* ⭐ 별점 남기기 (신규): 댓글 별점이 사라지고 게시글 단위 별점으로 변경 */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-orange-50/60 border border-orange-100 rounded-2xl px-6 py-4 mb-10">
+            <span className="font-bold text-[#5D4037] text-sm sm:text-base">
+              {myStar > 0
+                ? '별점이 등록되었어요! 같은 별을 다시 누르면 취소, 다른 별을 누르면 변경돼요.'
+                : '이 글이 도움이 되었다면 별점을 남겨주세요!'}
+            </span>
+            <div className="flex gap-1" onMouseLeave={() => setHoverStar(0)}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  onClick={() => handleRate(star)}
+                  onMouseEnter={() => setHoverStar(star)}
+                  className="transition-transform hover:scale-110"
+                  aria-label={`별점 ${star}점`}
+                >
+                  <Star
+                    size={26}
+                    className={(hoverStar || myStar) >= star ? 'text-yellow-400' : 'text-gray-300'}
+                    fill={(hoverStar || myStar) >= star ? 'currentColor' : 'none'}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-[#FFF9E7]/50 rounded-3xl p-6 sm:p-8">
+            <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
+              <MessageCircle size={22} /> 댓글 ({commentList.length})
+            </h3>
+
+            <div className="space-y-4 sm:space-y-6 mb-8 max-h-[400px] overflow-y-auto pr-2 scrollbar-hide">
+              {/* 💡 스키마 변경: 댓글에서 별점 표시 제거 (Comment 테이블에 star 없음)
+                     user → user_name, text → content, 작성 시각(created_at) 추가 */}
+              {commentList.map(comment => (
+                <div key={comment.comment_id} className="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-orange-50">
+                  <div className="flex justify-between items-center mb-2">
+                    <span className="font-bold text-gray-800 text-sm sm:text-base">{comment.user_name}</span>
+                    <span className="text-xs text-gray-400 font-medium">{formatRelativeTime(comment.created_at)}</span>
+                  </div>
+                  <p className="text-gray-600 text-sm">{comment.content}</p>
+                </div>
+              ))}
+              {commentList.length === 0 && (
+                <p className="text-center text-sm text-gray-400 font-bold py-6">아직 댓글이 없어요. 첫 댓글을 남겨보세요!</p>
+              )}
+            </div>
+
+            <div className="relative flex items-center">
+              <input
+                type="text"
+                placeholder="칭찬 한마디를 남겨주세요!"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={handleKeyDown}
+                maxLength={500}
+                className="w-full p-4 pr-16 rounded-2xl border border-orange-100 focus:outline-none focus:border-orange-300 focus:ring-2 focus:ring-orange-100 transition-all text-sm sm:text-base"
+              />
+              {/* 💡 maxLength 500: Comment.content VARCHAR(500) 제약과 맞춤 */}
+              <button
+                onClick={handleAddComment}
+                className="absolute right-2 p-2.5 bg-[#FBC02D] text-white rounded-xl hover:bg-[#F9A825] transition-colors"
+              >
+                <Send size={18} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default RecipeDetail;
