@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Utensils, Loader2 } from 'lucide-react';
+import { Utensils, Loader2, Eye, EyeOff } from 'lucide-react';
 import { login } from './api';
+
+// 💡 "이메일 저장" 체크박스용 localStorage 키
+//    비밀번호는 저장하지 않고 이메일 값만 기억합니다.
+const SAVED_EMAIL_KEY = 'jachi_saved_email';
 
 const Login = ({ onLogin }) => {
   const navigate = useNavigate();
   const location = useLocation();
   // 💡 스키마 변경: 로그인 키가 '아이디' → 'user_email' (UNIQUE)로 바뀌었습니다.
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => localStorage.getItem(SAVED_EMAIL_KEY) || '');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [saveEmail, setSaveEmail] = useState(() => !!localStorage.getItem(SAVED_EMAIL_KEY));
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -23,6 +29,14 @@ const Login = ({ onLogin }) => {
       // POST /auth/login → { user_id, user_name, user_email }
       const user = await login({ user_email: email, user_password: password });
       onLogin(user);
+
+      // 💡 체크박스 상태에 따라 이메일만 기억 (비밀번호는 저장 안 함)
+      if (saveEmail) {
+        localStorage.setItem(SAVED_EMAIL_KEY, email);
+      } else {
+        localStorage.removeItem(SAVED_EMAIL_KEY);
+      }
+
       // 💡 가드에 막혀서 온 경우 원래 보던 페이지로, 아니면 홈으로 이동
       navigate(location.state?.from || '/', { replace: true });
     } catch (err) {
@@ -50,13 +64,32 @@ const Login = ({ onLogin }) => {
             onChange={(e) => setEmail(e.target.value)}
             className="w-full px-5 py-4 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
           />
-          <input
-            type="password"
-            placeholder="비밀번호"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-5 py-4 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-          />
+          <div className="relative w-full">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              placeholder="비밀번호"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full px-5 py-4 pr-12 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-orange-500 transition-colors"
+              aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
+            >
+              {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+            </button>
+          </div>
+          <label className="flex items-center gap-2 pl-1 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={saveEmail}
+              onChange={(e) => setSaveEmail(e.target.checked)}
+              className="w-4 h-4 accent-[#F5A623] cursor-pointer"
+            />
+            <span className="text-sm font-bold text-gray-500">이메일 저장</span>
+          </label>
           <button
             type="submit"
             disabled={isLoading}
