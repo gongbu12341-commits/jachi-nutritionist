@@ -8,6 +8,7 @@ import RecipeDetail from './RecipeDetail';
 import Login from './Login';
 import Signup from './Signup';
 import FindPassword from './FindPassword';
+import MyPage from './MyPage';
 import { getCurrentUser, logout } from './api';
 
 function App() {
@@ -39,6 +40,11 @@ function App() {
                 <Route path="/community" element={<CommunityBoard />} />
                 <Route path="/community/:id" element={<RecipeDetail />} />
                 <Route path="/recipe/:id" element={<RecipeDetail />} />
+                {/* 🙋 마이페이지: 로그인 필수 - 비로그인이면 로그인 화면으로 */}
+                <Route
+                  path="/mypage"
+                  element={user ? <MyPage user={user} onUpdateUser={setUser} onLogout={handleLogout} /> : <Navigate to="/login" replace state={{ from: '/mypage' }} />}
+                />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </main>

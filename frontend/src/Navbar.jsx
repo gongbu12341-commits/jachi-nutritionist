@@ -96,7 +96,7 @@ const Navbar = ({ userName, onLogout }) => {
                       <span className={`w-3 h-3 bg-white rounded-full transition-transform ${isDarkMode ? 'translate-x-4' : 'translate-x-0'}`}></span>
                     </span>
                   </button>
-                  <button onClick={() => { alert('내 정보 설정 페이지 준비 중입니다.'); toggleMenu('settings'); }} className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-gray-50 flex items-center gap-2 transition-colors">
+                  <button onClick={() => { navigate('/mypage'); toggleMenu('settings'); }} className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-gray-50 flex items-center gap-2 transition-colors">
                     <UserCog size={16} /> 내 정보 설정
                   </button>
                   <div className="w-full text-left px-4 py-3 text-sm font-bold text-gray-400 flex items-center gap-2 border-t border-gray-100 mt-1 pt-2">
@@ -152,6 +152,13 @@ const Navbar = ({ userName, onLogout }) => {
 
               {showUserMenu && (
                 <div className="absolute right-0 mt-2 w-36 bg-white rounded-2xl shadow-xl border border-orange-50 py-2 text-gray-700 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                  <button
+                    onClick={() => { navigate('/mypage'); toggleMenu('user'); }}
+                    className="w-full text-left px-4 py-2.5 text-sm font-bold hover:bg-gray-50 flex items-center gap-2 transition-colors"
+                  >
+                    <UserCog size={16} />
+                    마이페이지
+                  </button>
                   <button
                     onClick={() => {
                       onLogout();

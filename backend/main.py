@@ -1,23 +1,29 @@
+# =========================================================
+# 서버 시작하는 파일
+# =========================================================
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from database import engine, Base
+from routers import auth
 
-# FastAPI 앱 생성
-app = FastAPI(
-    title="자취생 영양사 API",
-    description="자취생을 위한 식단 및 영양 관리 서비스 백엔드 API입니다.",
-    version="1.0.0"
-)
+# 테이블이 없으면 만들어줌
+Base.metadata.create_all(bind=engine)
 
-# CORS 설정 (React 프론트엔드와 통신하기 위해 필수!)
+app = FastAPI(title="자취생 영양사 API")
+
+# 프론트엔드(React)에서 요청 보낼 수 있게 허용
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # 개발 단계에서는 모든 접근 허용 (나중에 프론트엔드 주소로 변경)
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# 서버가 잘 켜졌는지 확인하는 테스트용 주소(엔드포인트)
+app.include_router(auth.router, prefix="/api")
+
+
 @app.get("/")
 def read_root():
-    return {"message": "자취생 영양사 백엔드 서버가 정상적으로 실행 중입니다! 🚀"}
+    return {"message": "자취생 영양사 백엔드 서버가 정상적으로 실행 중입니다!"}
