@@ -1,11 +1,10 @@
 # =========================================================
 # 서버 시작하는 파일
 # =========================================================
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base
-from routers import auth
+from routers import auth, inventory
 
 # 테이블이 없으면 만들어줌
 Base.metadata.create_all(bind=engine)
@@ -22,7 +21,8 @@ app.add_middleware(
 )
 
 app.include_router(auth.router, prefix="/api")
-
+app.include_router(inventory.router, prefix="/api")
+app.include_router(inventory.router)
 
 @app.get("/")
 def read_root():
