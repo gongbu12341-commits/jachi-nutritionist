@@ -1,15 +1,15 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 
-import Navbar from './Navbar';
-import Home from './Home';
-import CommunityBoard from './CommunityBoard';
-import RecipeDetail from './RecipeDetail';
-import Login from './Login';
-import Signup from './Signup';
-import FindPassword from './FindPassword';
-import MyPage from './MyPage';
-import { getCurrentUser, logout } from './api';
+import Navbar from './components/Navbar';
+import Home from './pages/Home';
+import CommunityBoard from './pages/CommunityBoard';
+import RecipeDetail from './pages/RecipeDetail';
+import Login from './pages/Login';
+import Signup from './pages/Signup';
+import FindPassword from './pages/FindPassword';
+import MyPage from './pages/MyPage';
+import { getCurrentUser, logout } from './api/api';
 
 function App() {
   // 💡 유저 객체 { user_id, user_name, user_email } / 비로그인이면 null
@@ -36,7 +36,7 @@ function App() {
             <Navbar userName={user?.user_name} onLogout={handleLogout} />
             <main className="flex-1">
               <Routes>
-                <Route path="/" element={<Home />} />
+                <Route path="/" element={<Home user={user} />} />
                 <Route path="/community" element={<CommunityBoard />} />
                 <Route path="/community/:id" element={<RecipeDetail />} />
                 <Route path="/recipe/:id" element={<RecipeDetail />} />
