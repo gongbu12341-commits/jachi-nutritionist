@@ -1,0 +1,6 @@
+# 실행 환경과 테스트 자료는 소스 코드에 포함하지 않습니다.
+.venv/
+.verification/
+__pycache__/
+*.py[cod]
+backend/.env

@@ -1,4 +1,4 @@
-import React, { StrictMode } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 // 💡 방금 전에 스크롤바와 폰트를 예쁘게 꾸민 전역 CSS 파일 불러오기
