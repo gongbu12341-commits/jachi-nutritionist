@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Utensils, Loader2, Eye, EyeOff } from 'lucide-react';
 import { login } from '../api/api';
+import { useNotice } from '../context/NoticeContext';
 
 // 💡 "이메일 저장" 체크박스용 localStorage 키
 //    비밀번호는 저장하지 않고 이메일 값만 기억합니다.
@@ -10,6 +11,7 @@ const SAVED_EMAIL_KEY = 'jachi_saved_email';
 const Login = ({ onLogin }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { notify } = useNotice();
   // 💡 스키마 변경: 로그인 키가 '아이디' → 'user_email' (UNIQUE)로 바뀌었습니다.
   const [email, setEmail] = useState(() => localStorage.getItem(SAVED_EMAIL_KEY) || '');
   const [password, setPassword] = useState('');
@@ -20,7 +22,7 @@ const Login = ({ onLogin }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (email.trim() === '' || password.trim() === '') {
-      alert('이메일과 비밀번호를 모두 입력해주세요!');
+      notify('이메일과 비밀번호를 모두 입력해주세요.');
       return;
     }
 
@@ -40,7 +42,7 @@ const Login = ({ onLogin }) => {
       // 💡 가드에 막혀서 온 경우 원래 보던 페이지로, 아니면 홈으로 이동
       navigate(location.state?.from || '/', { replace: true });
     } catch (err) {
-      alert(err.message);
+      notify(err.message);
     } finally {
       setIsLoading(false);
     }

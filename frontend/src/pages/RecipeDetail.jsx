@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Star, MessageCircle, User, ArrowLeft, Send, Eye, Loader2, ThumbsUp } from 'lucide-react';
+import { Star, MessageCircle, User, ArrowLeft, Send, Eye, Loader2, ThumbsUp, Pencil, Trash2, Check, X } from 'lucide-react';
 
-import { getPost, createComment, ratePost, unratePost, toggleLike } from '../api/api';
+import { getPost, createComment, updateComment, deleteComment, getCurrentUser, ratePost, unratePost, toggleLike } from '../api/api';
 import { formatRelativeTime } from '../utils/utils';
 import { useAuthGuard } from '../hooks/useAuthGuard';
+import { useNotice } from '../context/NoticeContext';
 
 const RecipeDetail = () => {
   const { id } = useParams();
@@ -15,6 +16,15 @@ const RecipeDetail = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [inputText, setInputText] = useState('');
   const [commentList, setCommentList] = useState([]);
+  const [loadError, setLoadError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
+  const [commentError, setCommentError] = useState('');
+  const [isCommenting, setIsCommenting] = useState(false);
+  const [editingCommentId, setEditingCommentId] = useState(null);
+  const [editCommentText, setEditCommentText] = useState('');
+  const [changingCommentId, setChangingCommentId] = useState(null);
+  const commentPending = useRef(false); // 버튼과 Enter가 연속 실행되어도 한 번만 요청합니다.
+  const pageVersion = useRef(0); // 이전 게시글의 늦은 응답을 구분합니다.
 
   // ⭐ 게시글 단위 별점 (스키마 변경: 댓글 별점 → Post_rating 테이블로 분리)
   const [myStar, setMyStar] = useState(0);       // 내가 선택한 별점
@@ -23,38 +33,98 @@ const RecipeDetail = () => {
   // 👍 좋아요 (Post_like 테이블: 유저당 1회, 다시 누르면 취소되는 토글)
   const [liked, setLiked] = useState(false);
   const [isLiking, setIsLiking] = useState(false); // 연타 방지
+  const [isRating, setIsRating] = useState(false);
 
   // 💡 GET /posts/{id} (조회수 증가 포함)
   useEffect(() => {
+    const version = ++pageVersion.current;
     window.scrollTo(0, 0);
     const loadPost = async () => {
       setIsLoading(true);
+      setLoadError('');
+      setCommentError('');
+      setInputText('');
+      setPost(null);
+      setCommentList([]);
+      setIsCommenting(false);
+      setIsLiking(false);
+      setIsRating(false);
+      commentPending.current = false;
       try {
         const data = await getPost(id);
+        if (pageVersion.current !== version) return;
         setPost(data);
-        setCommentList(data?.comments ?? []);
+        setCommentList([...(data?.comments ?? [])]);
         setLiked(data?.liked ?? false);   // 서버가 알려주는 내 좋아요 여부
         setMyStar(data?.my_star ?? 0);    // 서버가 알려주는 내 별점 (없으면 0)
       } catch (err) {
-        console.error('게시글 로딩 실패:', err);
+        if (pageVersion.current === version) setLoadError(err.message);
       } finally {
-        setIsLoading(false);
+        if (pageVersion.current === version) setIsLoading(false);
       }
     };
     loadPost();
-  }, [id]);
+    return () => { pageVersion.current += 1; };
+  }, [id, retryCount]);
 
   // 💡 댓글 작성: POST /posts/{id}/comments
   //    스키마 변경으로 댓글에는 더 이상 별점(rating)이 없습니다.
   const handleAddComment = async () => {
+    if (commentPending.current) return;
     if (!requireLogin()) return; // 💬 댓글은 로그인 필수
-    if (inputText.trim() === '') return;
+    const content = inputText.trim();
+    if (!content) return;
+    const version = pageVersion.current;
+    commentPending.current = true;
+    setIsCommenting(true);
+    setCommentError('');
     try {
-      const newComment = await createComment(id, inputText);
-      setCommentList((prev) => [...prev, newComment]);
+      const newComment = await createComment(id, content);
+      if (pageVersion.current !== version) return;
+      // DB가 발급한 댓글 ID로 확인하고 화면에는 한 번만 추가합니다.
+      setCommentList((prev) => prev.some((comment) => comment.comment_id === newComment.comment_id)
+        ? prev : [...prev, newComment]);
       setInputText('');
     } catch (err) {
-      alert(err.message);
+      if (pageVersion.current === version) setCommentError(err.message);
+    } finally {
+      if (pageVersion.current === version) {
+        commentPending.current = false;
+        setIsCommenting(false);
+      }
+    }
+  };
+
+  const handleEditComment = async (commentId) => {
+    const content = editCommentText.trim();
+    if (!content || changingCommentId !== null) return;
+    setChangingCommentId(commentId);
+    setCommentError('');
+    try {
+      const updatedComment = await updateComment(commentId, content);
+      setCommentList((prev) => prev.map((comment) =>
+        comment.comment_id === commentId ? updatedComment : comment));
+      setEditingCommentId(null);
+      setEditCommentText('');
+    } catch (err) {
+      setCommentError(err.message);
+    } finally {
+      setChangingCommentId(null);
+    }
+  };
+
+  const handleDeleteComment = async (commentId) => {
+    if (changingCommentId !== null) return;
+    if (!(await confirm('댓글을 삭제할까요?'))) return;
+    setChangingCommentId(commentId);
+    setCommentError('');
+    try {
+      await deleteComment(commentId);
+      setCommentList((prev) => prev.filter((comment) => comment.comment_id !== commentId));
+    } catch (err) {
+      setCommentError(err.message);
+    } finally {
+      setChangingCommentId(null);
     }
   };
 
@@ -64,41 +134,49 @@ const RecipeDetail = () => {
   const handleToggleLike = async () => {
     if (!requireLogin()) return; // 👍 좋아요는 로그인 필수 (Post_like에 user_id 필요)
     if (isLiking) return;
+    const version = pageVersion.current;
     setIsLiking(true);
     try {
       const result = await toggleLike(id);
+      if (pageVersion.current !== version) return;
       setLiked(result.liked);
       setPost((prev) => ({ ...prev, like_count: result.like_count }));
     } catch (err) {
-      alert(err.message);
+      if (pageVersion.current === version) notify(err.message);
     } finally {
-      setIsLiking(false);
+      if (pageVersion.current === version) setIsLiking(false);
     }
   };
 
   // ⭐ 별점 등록/변경/취소
   //    - 새 별 클릭        → PUT /posts/{id}/rating (등록 또는 UPSERT 갱신)
   //    - 이미 준 별 재클릭 → DELETE /posts/{id}/rating (취소)
-  const [isRating, setIsRating] = useState(false); // 연타 방지
   const handleRate = async (star) => {
     if (!requireLogin()) return; // ⭐ 별점은 로그인 필수 (Post_rating에 user_id 필요)
     if (isRating) return;
+    const version = pageVersion.current;
     setIsRating(true);
     try {
       const result = star === myStar
         ? await unratePost(id)   // 같은 별을 다시 누르면 취소
         : await ratePost(id, star);
+      if (pageVersion.current !== version) return;
       setMyStar(result.my_star);
       setPost((prev) => ({ ...prev, avg_star: result.avg_star, rating_count: result.rating_count }));
     } catch (err) {
-      alert(err.message);
+      if (pageVersion.current === version) notify(err.message);
     } finally {
-      setIsRating(false);
+      if (pageVersion.current === version) setIsRating(false);
     }
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter') handleAddComment();
+    // 한글 조합을 확정하는 Enter는 댓글 등록으로 처리하지 않습니다.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleAddComment();
+    }
   };
 
   if (isLoading) {
@@ -106,6 +184,15 @@ const RecipeDetail = () => {
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-gray-400">
         <Loader2 size={40} className="animate-spin mb-4 text-orange-300" />
         <p className="font-bold">게시글을 불러오는 중...</p>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh]">
+        <p role="alert" className="font-bold text-gray-500 mb-4">{loadError}</p>
+        <button onClick={() => setRetryCount((count) => count + 1)} className="px-6 py-2 bg-orange-400 text-white rounded-full font-bold">다시 시도</button>
       </div>
     );
   }
@@ -196,6 +283,7 @@ const RecipeDetail = () => {
                 <button
                   key={star}
                   onClick={() => handleRate(star)}
+                  disabled={isRating}
                   onMouseEnter={() => setHoverStar(star)}
                   className="transition-transform hover:scale-110"
                   aria-label={`별점 ${star}점`}
@@ -222,9 +310,46 @@ const RecipeDetail = () => {
                 <div key={comment.comment_id} className="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-orange-50">
                   <div className="flex justify-between items-center mb-2">
                     <span className="font-bold text-gray-800 text-sm sm:text-base">{comment.user_name}</span>
-                    <span className="text-xs text-gray-400 font-medium">{formatRelativeTime(comment.created_at)}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-gray-400 font-medium">{formatRelativeTime(comment.created_at)}</span>
+                      {comment.user_id === getCurrentUser()?.user_id && (
+                        <>
+                          <button
+                            onClick={() => { setEditingCommentId(comment.comment_id); setEditCommentText(comment.content); }}
+                            disabled={changingCommentId !== null}
+                            aria-label="댓글 수정"
+                            className="text-gray-400 hover:text-orange-500"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteComment(comment.comment_id)}
+                            disabled={changingCommentId !== null}
+                            aria-label="댓글 삭제"
+                            className="text-gray-400 hover:text-red-500"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-gray-600 text-sm">{comment.content}</p>
+                  {editingCommentId === comment.comment_id ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={editCommentText}
+                        disabled={changingCommentId === comment.comment_id}
+                        onChange={(e) => setEditCommentText(e.target.value)}
+                        maxLength={500}
+                        className="flex-1 p-2 rounded-xl border border-orange-100 focus:outline-none focus:border-orange-300 text-sm"
+                      />
+                      <button onClick={() => handleEditComment(comment.comment_id)} aria-label="댓글 수정 완료" className="text-green-500"><Check size={17} /></button>
+                      <button onClick={() => { setEditingCommentId(null); setEditCommentText(''); }} aria-label="댓글 수정 취소" className="text-gray-400"><X size={17} /></button>
+                    </div>
+                  ) : (
+                    <p className="text-gray-600 text-sm">{comment.content}</p>
+                  )}
                 </div>
               ))}
               {commentList.length === 0 && (
@@ -237,6 +362,7 @@ const RecipeDetail = () => {
                 type="text"
                 placeholder="칭찬 한마디를 남겨주세요!"
                 value={inputText}
+                disabled={isCommenting}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={handleKeyDown}
                 maxLength={500}
@@ -245,11 +371,14 @@ const RecipeDetail = () => {
               {/* 💡 maxLength 500: Comment.content VARCHAR(500) 제약과 맞춤 */}
               <button
                 onClick={handleAddComment}
+                disabled={isCommenting || !inputText.trim()}
+                aria-label={isCommenting ? '댓글 저장 중' : '댓글 등록'}
                 className="absolute right-2 p-2.5 bg-[#FBC02D] text-white rounded-xl hover:bg-[#F9A825] transition-colors"
               >
-                <Send size={18} />
+                {isCommenting ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
               </button>
             </div>
+            {commentError && <p role="alert" className="text-sm text-red-500 mt-2">{commentError}</p>}
           </div>
         </div>
       </div>

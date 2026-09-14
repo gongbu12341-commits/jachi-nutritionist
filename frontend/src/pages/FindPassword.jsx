@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { KeyRound, Loader2 } from 'lucide-react';
 import { resetPassword } from '../api/api';
+import { useNotice } from '../context/NoticeContext';
 
 const FindPassword = () => {
   const navigate = useNavigate();
+  const { notify } = useNotice();
 
   // 💡 스키마 변경: '아이디' 대신 가입 시 사용한 이메일(user_email)로 본인 확인
   const [email, setEmail] = useState('');
@@ -15,7 +17,7 @@ const FindPassword = () => {
     e.preventDefault();
 
     if (!email || !name) {
-      alert('이메일과 닉네임을 모두 입력해주세요!');
+      notify('이메일과 닉네임을 모두 입력해주세요.');
       return;
     }
 
@@ -23,10 +25,13 @@ const FindPassword = () => {
     try {
       // POST /auth/reset-password → { temp_password }
       const result = await resetPassword({ user_email: email, user_name: name });
-      alert(`입력하신 정보가 확인되었습니다!\n임시 비밀번호는 [ ${result.temp_password} ] 입니다. 로그인 후 꼭 변경해주세요.`);
-      navigate('/login');
+      notify({
+        title: '임시 비밀번호 발급',
+        message: `입력하신 정보가 확인되었습니다.\n임시 비밀번호는 [ ${result.temp_password} ] 입니다.\n로그인 후 꼭 변경해주세요.`,
+        onClose: () => navigate('/login'),
+      });
     } catch (err) {
-      alert(err.message);
+      notify(err.message);
     } finally {
       setIsLoading(false);
     }

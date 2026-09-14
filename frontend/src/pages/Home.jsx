@@ -6,6 +6,7 @@ import UploadCard from '../components/UploadCard';
 import PopularPosts from '../components/PopularPosts';
 import { getInventoryItemName } from '../utils/utils';
 import { getInventoryList, addInventoryItems, updateInventoryItem, deleteInventoryItem } from '../api/api';
+import { useNotice } from '../context/NoticeContext';
 
 const Home = ({ user }) => {
   const navigate = useNavigate();
@@ -53,7 +54,7 @@ const Home = ({ user }) => {
       );
       await loadInventory();
     } catch (err) {
-      alert(err.message);
+      notify(err.message);
     }
   };
 
@@ -62,7 +63,7 @@ const Home = ({ user }) => {
       await deleteInventoryItem(item.id);
       setMyIngredients((prev) => prev.filter((i) => i.id !== item.id));
     } catch (err) {
-      alert(err.message);
+      notify(err.message);
     }
   };
 
@@ -85,7 +86,7 @@ const Home = ({ user }) => {
       );
       setEditingId(null);
     } catch (err) {
-      alert(err.message);
+      notify(err.message);
     }
   };
 

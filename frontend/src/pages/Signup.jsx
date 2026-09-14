@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UserPlus, Loader2, Eye, EyeOff } from 'lucide-react';
 import { signup } from '../api/api';
+import { useNotice } from '../context/NoticeContext';
 
 const Signup = () => {
   const navigate = useNavigate();
+  const { notify } = useNotice();
 
   // 💡 스키마 변경: User(user_name, user_email, user_password)
   //    기존의 '아이디'는 사라지고 이메일이 로그인 키가 되었습니다.
@@ -20,12 +22,12 @@ const Signup = () => {
     e.preventDefault();
 
     if (!name || !email || !password || !passwordConfirm) {
-      alert('모든 정보를 입력해주세요!');
+      notify('모든 정보를 입력해주세요.');
       return;
     }
 
     if (password !== passwordConfirm) {
-      alert('비밀번호가 일치하지 않습니다. 다시 확인해주세요!');
+      notify('비밀번호가 일치하지 않습니다.\n다시 확인해주세요.');
       return;
     }
 
@@ -33,10 +35,13 @@ const Signup = () => {
     try {
       // POST /auth/signup (이메일 중복 시 에러 - UNIQUE uq_user_email)
       const user = await signup({ user_name: name, user_email: email, user_password: password });
-      alert(`환영합니다, ${user.user_name}님! 회원가입이 완료되었습니다. 로그인해주세요.`);
-      navigate('/login');
+      notify({
+        title: '회원가입 완료',
+        message: `환영합니다, ${user.user_name}님!\n로그인 후 이용해주세요.`,
+        onClose: () => navigate('/login'),
+      });
     } catch (err) {
-      alert(err.message);
+      notify(err.message);
     } finally {
       setIsLoading(false);
     }

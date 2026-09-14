@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UserCircle, Loader2, Pencil, Check, X, KeyRound, AlertTriangle, Eye, EyeOff } from 'lucide-react';
 import { updateProfile, changePassword, withdrawAccount, getPosts } from '../api/api';
+import { useNotice } from '../context/NoticeContext';
 
 // 💡 마이페이지: 닉네임 변경 / 비밀번호 변경 / 회원탈퇴(소프트 삭제)
 //    User 테이블 기준: user_name, user_email(수정 불가 - 로그인 키), created_at
@@ -28,21 +29,32 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
 
   // --- 내가 쓴 글 (author_name 기준으로 필터링) ---
   const [myPosts, setMyPosts] = useState(null); // null = 아직 불러오기 전
-
-  const loadMyPosts = async () => {
-    const posts = await getPosts();
-    setMyPosts(posts.filter((p) => p.author_name === user?.user_name));
-  };
+  const [postsError, setPostsError] = useState('');
+  const [postsRetryCount, setPostsRetryCount] = useState(0);
 
   React.useEffect(() => {
+    let cancelled = false;
+    const loadMyPosts = async () => {
+      setMyPosts(null);
+      setPostsError('');
+      try {
+        const posts = await getPosts();
+        if (!cancelled) {
+          setMyPosts(posts.filter((p) => p.author_name === user?.user_name));
+        }
+      } catch (err) {
+        if (!cancelled) setPostsError(err.message || '내가 쓴 글을 불러오지 못했습니다.');
+      }
+    };
     loadMyPosts();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // 닉네임이 바뀌거나 화면을 떠나면 이전 응답은 반영하지 않습니다.
+    return () => { cancelled = true; };
+  }, [user?.user_name, postsRetryCount]);
 
   const handleSaveName = async (e) => {
     e.preventDefault();
     if (!nameDraft.trim()) {
-      alert('닉네임을 입력해주세요!');
+      notify('닉네임을 입력해주세요.');
       return;
     }
     setIsSavingName(true);
@@ -51,7 +63,7 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
       onUpdateUser(updated);
       setIsEditingName(false);
     } catch (err) {
-      alert(err.message);
+      notify(err.message);
     } finally {
       setIsSavingName(false);
     }
@@ -60,22 +72,22 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
   const handleChangePassword = async (e) => {
     e.preventDefault();
     if (!currentPw || !newPw || !newPwConfirm) {
-      alert('모든 비밀번호 항목을 입력해주세요!');
+      notify('모든 비밀번호 항목을 입력해주세요.');
       return;
     }
     if (newPw !== newPwConfirm) {
-      alert('새 비밀번호가 일치하지 않습니다. 다시 확인해주세요!');
+      notify('새 비밀번호가 일치하지 않습니다.\n다시 확인해주세요.');
       return;
     }
     setIsSavingPw(true);
     try {
       await changePassword({ current_password: currentPw, new_password: newPw });
-      alert('비밀번호가 변경되었습니다.');
+      notify('비밀번호가 변경되었습니다.');
       setCurrentPw('');
       setNewPw('');
       setNewPwConfirm('');
     } catch (err) {
-      alert(err.message);
+      notify(err.message);
     } finally {
       setIsSavingPw(false);
     }
@@ -85,11 +97,11 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
     setIsWithdrawing(true);
     try {
       await withdrawAccount();
-      alert('탈퇴가 완료되었습니다. 그동안 이용해주셔서 감사합니다.');
+      notify('탈퇴가 완료되었습니다.\n그동안 이용해주셔서 감사합니다.');
       onLogout();
       navigate('/', { replace: true });
     } catch (err) {
-      alert(err.message);
+      notify(err.message);
       setIsWithdrawing(false);
     }
   };
@@ -240,7 +252,17 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
         {/* 내가 쓴 글 */}
         <div className="bg-white p-8 rounded-[40px] shadow-sm border border-orange-100 animate-in fade-in zoom-in duration-500">
           <h2 className="text-lg font-black text-[#5D4037] mb-4">내가 쓴 글</h2>
-          {myPosts === null ? (
+          {postsError ? (
+            <div className="py-4 text-center" role="alert">
+              <p className="text-sm font-bold text-red-600">{postsError}</p>
+              <button
+                onClick={() => setPostsRetryCount((count) => count + 1)}
+                className="mt-3 text-sm font-bold text-[#5D4037] underline underline-offset-4"
+              >
+                다시 불러오기
+              </button>
+            </div>
+          ) : myPosts === null ? (
             <div className="flex items-center justify-center py-6 text-gray-400">
               <Loader2 size={20} className="animate-spin" />
             </div>

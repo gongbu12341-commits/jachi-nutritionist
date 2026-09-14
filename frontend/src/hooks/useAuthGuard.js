@@ -10,6 +10,7 @@
 
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getCurrentUser } from '../api/api';
+import { useNotice } from '../context/NoticeContext';
 
 export const useAuthGuard = () => {
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ export const useAuthGuard = () => {
   return () => {
     if (getCurrentUser()) return true;
 
-    alert('로그인이 필요한 기능이에요! 로그인 화면으로 이동합니다.');
+    notify('로그인이 필요한 기능이에요.\n로그인 화면으로 이동합니다.');
     // 💡 로그인 성공 후 원래 보던 페이지로 돌아올 수 있게 현재 위치를 함께 넘깁니다.
     navigate('/login', { state: { from: location.pathname } });
     return false;
