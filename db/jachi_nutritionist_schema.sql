@@ -59,6 +59,7 @@ CREATE TABLE Food_dictionary (
 
 -- OCR 영수증 분석 기록
 CREATE TABLE OCR_record (
+    result_items   JSON          NULL, -- 분석 당시 상품 목록; 식재료함 수정·삭제와 독립
     ocr_id         INT           NOT NULL AUTO_INCREMENT,
     user_id        INT           NOT NULL,
     store_name     VARCHAR(50)   NOT NULL DEFAULT '마트', -- OCR로 인식한 상호·지점명

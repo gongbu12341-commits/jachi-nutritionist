@@ -422,3 +422,23 @@ export async function analyzeReceipt(file) {
   if (!response.ok) throw new Error(getErrorMessage(data, '영수증 분석에 실패했습니다.'));
   return data;
 }
+
+// 분석 당시 상품 목록을 조회한다.
+export async function getOcrDetail(ocrId) {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+  const response = await fetch(`${API_BASE}/api/ocr/history/${ocrId}`, { headers });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(getErrorMessage(data || {}, '분석 상세를 불러오지 못했습니다.'));
+  if (!data) throw new Error('서버 응답을 읽지 못했습니다.');
+  return data;
+}
+
+export async function deleteOcrHistory(ocrId) {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+  const response = await fetch(`${API_BASE}/api/ocr/history/${ocrId}`, { method: 'DELETE', headers });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(getErrorMessage(data || {}, '분석 내역 삭제에 실패했습니다.'));
+  return data;
+}

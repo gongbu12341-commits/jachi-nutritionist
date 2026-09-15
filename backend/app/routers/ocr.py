@@ -8,6 +8,7 @@
 #          미설치 환경에서도 나머지 API(auth/inventory)는 떠야 하므로,
 #          ocr 모듈은 이 파일 import 시점이 아니라 "요청이 들어올 때" 지연 import 한다.
 # =========================================================
+import json
 import os
 import re
 import tempfile
@@ -64,6 +65,59 @@ def list_ocr_history(user_id: int = Depends(get_current_user)):
         cur.close()
         conn.close()
     return {"items": items}
+
+
+@router.get("/history/{ocr_id}", description="본인의 영수증 분석 당시 상품 목록을 조회합니다.")
+def get_ocr_detail(ocr_id: int, user_id: int = Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor(dictionary=True)
+    try:
+        cur.execute(
+            """SELECT ocr_id, store_name, created_at, item_count, total_price, result_items
+               FROM OCR_record WHERE ocr_id = %s AND user_id = %s""",
+            (ocr_id, user_id),
+        )
+        record = cur.fetchone()
+        if record is None:
+            raise HTTPException(404, "영수증 분석 내역을 찾을 수 없습니다.")
+        snapshot = record.pop("result_items")
+        record["source"] = "snapshot" if snapshot is not None else "inventory"
+        if snapshot is not None:
+            record["items"] = json.loads(snapshot) if isinstance(snapshot, (str, bytes)) else snapshot
+        else:
+            # 이전 버전은 분석 결과를 보관하지 않았으므로 남아 있는 식재료만 조회한다.
+            cur.execute(
+                """SELECT original_name, custom_name, price, total_price, quantity, unit
+                   FROM Inventory WHERE ocr_id = %s AND user_id = %s ORDER BY id""",
+                (ocr_id, user_id),
+            )
+            record["items"] = cur.fetchall()
+        return record
+    finally:
+        cur.close()
+        conn.close()
+
+
+@router.delete("/history/{ocr_id}", description="본인의 분석 내역을 삭제하고 식재료는 유지합니다.")
+def delete_ocr_history(ocr_id: int, user_id: int = Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    try:
+        # Inventory의 fk_inv_ocr는 ON DELETE SET NULL: 식재료 자체는 유지된다.
+        cur.execute(
+            "DELETE FROM OCR_record WHERE ocr_id = %s AND user_id = %s",
+            (ocr_id, user_id),
+        )
+        if cur.rowcount == 0:
+            raise HTTPException(404, "영수증 분석 내역을 찾을 수 없습니다.")
+        conn.commit()
+        return {"deleted": True, "ocr_id": ocr_id}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+        conn.close()
 
 
 def _food_search_terms(raw_name: str) -> list[str]:
@@ -261,6 +315,10 @@ async def analyze_receipt(
                     }
                 )
 
+        cur.execute(
+            "UPDATE OCR_record SET result_items = %s WHERE ocr_id = %s",
+            (json.dumps(items, ensure_ascii=False), ocr_id),
+        )
         conn.commit()
     finally:
         cur.close()

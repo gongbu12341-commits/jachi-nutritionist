@@ -5,12 +5,14 @@ import { CalendarDays, ChevronRight, Flame, Loader2, LogIn, PieChart, ReceiptTex
 import { addInventoryItems, getInventoryList, getOcrHistory } from '../api/api';
 import PopularPosts from '../components/PopularPosts';
 import UploadCard from '../components/UploadCard';
+import ReceiptDetail from '../components/ReceiptDetail';
 import { useNotice } from '../context/NoticeContext';
 
 const Home = ({ user }) => {
   const navigate = useNavigate();
   const { notify } = useNotice();
   const [ingredients, setIngredients] = useState([]);
+  const [selectedReceipt, setSelectedReceipt] = useState(null);
   const [receiptHistory, setReceiptHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(Boolean(user));
   const [isHistoryLoading, setIsHistoryLoading] = useState(Boolean(user));
@@ -92,12 +94,18 @@ const Home = ({ user }) => {
 
   return (
     <div className="w-full max-w-[1180px] mx-auto p-4 md:p-10 flex flex-col gap-8 animate-in fade-in duration-500">
+      {selectedReceipt && <ReceiptDetail key={selectedReceipt.ocr_id} receipt={selectedReceipt} onDeleted={(id) => {
+        setReceiptHistory((current) => current.filter((entry) => entry.ocr_id !== id));
+        setSelectedReceipt(null);
+        loadReceiptHistory();
+      }} onClose={() => setSelectedReceipt(null)} />}
       <section className="grid lg:grid-cols-[0.9fr_1.1fr] gap-6">
         <div className="flex flex-col gap-6">
           <UploadCard onSaveIngredients={handleSaveIngredients} onAnalyzed={loadReceiptHistory} />
           <ReceiptHistory
             user={user}
             items={receiptHistory}
+            onOpen={setSelectedReceipt}
             isLoading={isHistoryLoading}
             navigate={navigate}
           />
@@ -202,7 +210,7 @@ const formatReceiptDate = (value) => {
   }).format(date);
 };
 
-const ReceiptHistory = ({ user, items, isLoading, navigate }) => (
+const ReceiptHistory = ({ user, items, isLoading, navigate, onOpen }) => (
   <section className="bg-white p-5 md:p-6 rounded-[30px] shadow-sm border border-orange-100 min-h-[230px]">
     <div className="flex items-center justify-between mb-4">
       <h2 className="text-xl font-extrabold text-[#5D4037] flex items-center gap-2">
@@ -227,7 +235,7 @@ const ReceiptHistory = ({ user, items, isLoading, navigate }) => (
     ) : (
       <div className="h-[158px] space-y-2 overflow-y-auto overscroll-contain pr-2">
         {items.map((item) => (
-          <article key={item.ocr_id} className="flex items-center gap-3 rounded-2xl border border-orange-100 bg-orange-50/50 px-4 py-3">
+          <button type="button" onClick={() => onOpen(item)} aria-label={`${item.store_name || '마트'} 영수증 상세 보기`} key={item.ocr_id} className="w-full text-left hover:bg-orange-100 focus-visible:ring-2 focus-visible:ring-orange-400 outline-none flex items-center gap-3 rounded-2xl border border-orange-100 bg-orange-50/50 px-4 py-3">
             <div className="h-10 w-10 shrink-0 rounded-xl bg-white text-orange-500 shadow-sm flex items-center justify-center">
               <ReceiptText size={20} />
             </div>
@@ -245,7 +253,7 @@ const ReceiptHistory = ({ user, items, isLoading, navigate }) => (
                 {item.item_count}개 인식 · {item.saved_item_count > 0 ? `${item.saved_item_count}개 저장` : '저장 전'}
               </p>
             </div>
-          </article>
+          </button>
         ))}
       </div>
     )}
