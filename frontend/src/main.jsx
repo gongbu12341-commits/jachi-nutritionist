@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-// 💡 방금 전에 스크롤바와 폰트를 예쁘게 꾸민 전역 CSS 파일 불러오기
+// Tailwind와 앱 공통 스타일을 불러온다.
 import './index.css';
 
 // 💡 모든 페이지 라우팅과 화면이 담겨있는 최상위 컴포넌트 불러오기

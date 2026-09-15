@@ -9,11 +9,8 @@ const BudgetModal = ({ onClose }) => {
   const [isLoading, setIsLoading] = useState(true);
   const navigate = useNavigate();
 
-  // 💡 적정가 검색: 서버의 idx_post_category_price 복합 인덱스를 타는 쿼리
-  //    GET /posts?category=레시피&max_price={budget}
-  //    슬라이더를 조작할 때마다 호출하면 부하가 크므로 300ms 디바운스 처리
+  // 게시글을 불러온 뒤 예산 이하 레시피만 고른다. 연속 입력은 300ms 디바운스한다.
   useEffect(() => {
-    setIsLoading(true);
     const timer = setTimeout(async () => {
       try {
         const data = await getRecipesUnderBudget(budget);
@@ -51,7 +48,10 @@ const BudgetModal = ({ onClose }) => {
           <input
             type="range" min="0" max="100000" step="1000"
             value={budget}
-            onChange={(e) => setBudget(Number(e.target.value))}
+            onChange={(e) => {
+              setBudget(Number(e.target.value));
+              setIsLoading(true);
+            }}
             className="w-full h-3 bg-gray-200 rounded-lg cursor-pointer accent-[#8D6E63]"
           />
           <div className="flex justify-between text-gray-800 font-bold mt-2 px-1 text-sm">
@@ -84,7 +84,7 @@ const BudgetModal = ({ onClose }) => {
                   onClick={() => handleRecipeClick(post)}
                   className="bg-white p-3 rounded-2xl shadow-sm border border-orange-50 flex items-center gap-4 cursor-pointer hover:bg-orange-50 transition-all group"
                 >
-                  {/* 💡 img → image_url 필드명 변경 */}
+                  {/* 이미지가 없는 게시글은 제목 중심으로 표시한다. */}
                   {post.image_url ? (
                     <img src={post.image_url} alt={post.title} className="w-20 h-20 rounded-xl object-cover" />
                   ) : (

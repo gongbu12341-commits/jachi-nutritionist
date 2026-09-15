@@ -9,6 +9,7 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import FindPassword from './pages/FindPassword';
 import MyPage from './pages/MyPage';
+import Inventory from './pages/Inventory';
 import { getCurrentUser, logout } from './api/api';
 
 function App() {
@@ -38,6 +39,7 @@ function App() {
               <Routes>
                 <Route path="/" element={<Home user={user} />} />
                 <Route path="/community" element={<CommunityBoard />} />
+                <Route path="/inventory" element={user ? <Inventory /> : <Navigate to="/login" replace state={{ from: '/inventory' }} />} />
                 <Route path="/community/:id" element={<RecipeDetail />} />
                 <Route path="/recipe/:id" element={<RecipeDetail />} />
                 {/* 🙋 마이페이지: 로그인 필수 - 비로그인이면 로그인 화면으로 */}

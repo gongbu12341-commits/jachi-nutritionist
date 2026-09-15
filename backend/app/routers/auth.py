@@ -6,10 +6,9 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from .. import crud
-from .. import schemas
+from .. import crud, schemas
 from ..database import get_db
-from ..security import check_password, make_token, get_current_user, make_temp_password
+from ..security import check_password, get_current_user, make_temp_password, make_token
 
 router = APIRouter()
 
@@ -33,10 +32,14 @@ def signup(payload: schemas.SignupRequest, db: Session = Depends(get_db)):
 def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
     user = crud.get_user_by_email(db, payload.user_email)
     if user is None:
-        return JSONResponse(status_code=401, content={"error": "이메일 또는 비밀번호가 일치하지 않습니다."})
+        return JSONResponse(
+            status_code=401, content={"error": "이메일 또는 비밀번호가 일치하지 않습니다."}
+        )
     password_ok = check_password(payload.user_password, user.user_password)
-    if password_ok == False:
-        return JSONResponse(status_code=401, content={"error": "이메일 또는 비밀번호가 일치하지 않습니다."})
+    if not password_ok:
+        return JSONResponse(
+            status_code=401, content={"error": "이메일 또는 비밀번호가 일치하지 않습니다."}
+        )
     token = make_token(user.user_id)
     return {"token": token}
 
@@ -46,7 +49,9 @@ def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
 def reset_password(payload: schemas.ResetPasswordRequest, db: Session = Depends(get_db)):
     user = crud.get_user_by_email_and_name(db, payload.user_email, payload.user_name)
     if user is None:
-        return JSONResponse(status_code=404, content={"error": "일치하는 회원 정보를 찾을 수 없습니다."})
+        return JSONResponse(
+            status_code=404, content={"error": "일치하는 회원 정보를 찾을 수 없습니다."}
+        )
     temp_password = make_temp_password()
     crud.update_password(db, user, temp_password)
     return {"temp_password": temp_password}
@@ -67,7 +72,12 @@ def get_user(user_id: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/users/{user_id}")
-def update_user(user_id: int, payload: schemas.UserUpdateRequest, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+def update_user(
+    user_id: int,
+    payload: schemas.UserUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
     if current_user is None:
         return JSONResponse(status_code=401, content={"error": "로그인이 필요합니다."})
     if current_user.user_id != user_id:
@@ -87,20 +97,31 @@ def update_user(user_id: int, payload: schemas.UserUpdateRequest, db: Session = 
 
 
 @router.patch("/users/{user_id}/password")
-def change_password(user_id: int, payload: schemas.PasswordUpdateRequest, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+def change_password(
+    user_id: int,
+    payload: schemas.PasswordUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
     if current_user is None:
         return JSONResponse(status_code=401, content={"error": "로그인이 필요합니다."})
     if current_user.user_id != user_id:
-        return JSONResponse(status_code=403, content={"error": "본인 비밀번호만 변경할 수 있습니다."})
+        return JSONResponse(
+            status_code=403, content={"error": "본인 비밀번호만 변경할 수 있습니다."}
+        )
     password_ok = check_password(payload.current_password, current_user.user_password)
-    if password_ok == False:
-        return JSONResponse(status_code=400, content={"error": "현재 비밀번호가 일치하지 않습니다."})
+    if not password_ok:
+        return JSONResponse(
+            status_code=400, content={"error": "현재 비밀번호가 일치하지 않습니다."}
+        )
     crud.update_password(db, current_user, payload.new_password)
     return {"message": "비밀번호가 변경되었습니다."}
 
 
 @router.delete("/users/{user_id}")
-def delete_user(user_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+def delete_user(
+    user_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)
+):
     if current_user is None:
         return JSONResponse(status_code=401, content={"error": "로그인이 필요합니다."})
     if current_user.user_id != user_id:

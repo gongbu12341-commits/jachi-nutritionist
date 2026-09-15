@@ -18,7 +18,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 BACKEND = os.path.abspath(os.path.join(BASE, "..", "backend"))
 sys.path.insert(0, BACKEND)
 
-from app.database import get_conn  # noqa: E402
+from app.database import get_conn
 
 JSON_PATH = os.path.join(BACKEND, "app", "ingredients_data.json")
 NAME_MAXLEN = 45  # Food_dictionary.food_name VARCHAR(45)
@@ -33,13 +33,15 @@ def main():
         name = (x.get("name") or "").strip()[:NAME_MAXLEN]
         if not name:
             continue
-        rows.append((
-            name,
-            x.get("calorie"),   # JSON calorie  -> DB calories
-            x.get("carb"),      # JSON carb     -> DB carbs
-            x.get("fat"),
-            x.get("protein"),
-        ))
+        rows.append(
+            (
+                name,
+                x.get("calorie"),  # JSON calorie  -> DB calories
+                x.get("carb"),  # JSON carb     -> DB carbs
+                x.get("fat"),
+                x.get("protein"),
+            )
+        )
 
     conn = get_conn()
     cur = conn.cursor()

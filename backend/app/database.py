@@ -1,22 +1,18 @@
-# =========================================================
-# DB 연결 설정
-#   - SQLAlchemy(ORM)   : User 등 모델 기반 접근 (auth 담당)
-#   - mysql-connector    : raw SQL 접근 (inventory / ocr 담당)
-#   - 접속 정보는 .env 한 곳에서만 관리한다 (아이디/비번/호스트/DB명)
-# =========================================================
+"""SQLAlchemy 세션과 mysql-connector 연결 풀 설정."""
+
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
-
-from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
 from mysql.connector import pooling
+from sqlalchemy import URL, create_engine
+from sqlalchemy.orm import declarative_base, sessionmaker
 
-# .env는 backend/ 폴더(= app/의 상위)에 둔다. 위치가 바뀌어도 확실히 읽도록 경로를 지정.
+# 실행 위치와 무관하게 backend/.env를 읽는다.
 _ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
-load_dotenv(_ENV_PATH)  # backend/.env 를 읽어온다
+load_dotenv(_ENV_PATH)
 
-# ── 접속 정보 (.env가 없으면 아래 기본값 사용) ───────────────
+# 로컬 개발용 기본값. 배포 환경에서는 환경 변수로 덮어쓴다.
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = os.getenv("DB_PORT", "3306")
 DB_USER = os.getenv("DB_USER", "root")
@@ -27,9 +23,14 @@ DB_NAME = os.getenv("DB_NAME", "jachi_nutritionist")
 # =========================================================
 # 1) SQLAlchemy (ORM) - auth 등에서 사용
 # =========================================================
-DATABASE_URL = (
-    f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-    "?charset=utf8mb4"
+DATABASE_URL = URL.create(
+    "mysql+pymysql",
+    username=DB_USER,
+    password=DB_PASSWORD,
+    host=DB_HOST,
+    port=int(DB_PORT),
+    database=DB_NAME,
+    query={"charset": "utf8mb4"},
 )
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
@@ -67,7 +68,5 @@ def get_conn():
     """요청마다 풀에서 커넥션을 하나 빌려온다. 다 쓰면 conn.close()로 반납."""
     global _pool
     if _pool is None:
-        _pool = pooling.MySQLConnectionPool(
-            pool_name="jachi_pool", pool_size=5, **DB_CONFIG
-        )
+        _pool = pooling.MySQLConnectionPool(pool_name="jachi_pool", pool_size=5, **DB_CONFIG)
     return _pool.get_connection()

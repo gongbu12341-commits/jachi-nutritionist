@@ -2,8 +2,9 @@
 # User 테이블 모양을 파이썬 클래스로 만든 것
 # =========================================================
 
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, DateTime, Integer, String
 from sqlalchemy.sql import func
+
 from .database import Base
 
 

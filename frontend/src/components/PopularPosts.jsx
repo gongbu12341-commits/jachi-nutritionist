@@ -1,15 +1,14 @@
 import { useState, useEffect } from 'react';
 import { MessageCircle, Star, ThumbsUp, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { getPopularPosts } from '../api/api'; // 💡 정렬/상위 5개 추출은 이제 서버(쿼리)가 담당
+import { getPopularPosts } from '../api/api';
 
 const PopularPosts = () => {
   const navigate = useNavigate();
   const [posts, setPosts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // 💡 GET /posts/popular?limit=5
-  //    (백엔드: Post_like COUNT DESC → Post_rating AVG DESC 정렬 쿼리)
+  // 전체 목록을 추천 수와 별점 순으로 정렬해 상위 5개를 표시한다.
   useEffect(() => {
     const loadPopular = async () => {
       try {

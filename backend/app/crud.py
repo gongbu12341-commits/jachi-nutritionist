@@ -4,7 +4,8 @@
 #   - deleted_at IS NULL 조건으로 탈퇴 회원은 제외한다.
 # =========================================================
 
-from datetime import datetime
+from datetime import UTC, datetime
+
 from . import models
 from .security import hash_password
 
@@ -20,11 +21,7 @@ def get_user_by_email(db, email):
 def get_user_by_email_any(db, email):
     """탈퇴(deleted_at) 여부와 무관하게 해당 이메일의 회원을 찾는다.
     회원가입 중복 체크용 — user_email이 DB에서 unique라 탈퇴 계정과도 충돌하기 때문."""
-    return (
-        db.query(models.User)
-        .filter(models.User.user_email == email)
-        .first()
-    )
+    return db.query(models.User).filter(models.User.user_email == email).first()
 
 
 def get_user_by_id(db, user_id):
@@ -71,7 +68,7 @@ def update_user(db, user, new_name, new_email):
 
 
 def delete_user(db, user):
-    user.deleted_at = datetime.utcnow()
+    user.deleted_at = datetime.now(UTC)
     db.commit()
     return user
 

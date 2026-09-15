@@ -8,6 +8,7 @@ import { useNotice } from '../context/NoticeContext';
 //    User 테이블 기준: user_name, user_email(수정 불가 - 로그인 키), created_at
 const MyPage = ({ user, onUpdateUser, onLogout }) => {
   const navigate = useNavigate();
+  const { notify } = useNotice();
 
   // --- 닉네임 수정 ---
   const [isEditingName, setIsEditingName] = useState(false);

@@ -15,6 +15,7 @@ import { useNotice } from '../context/NoticeContext';
 export const useAuthGuard = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { notify } = useNotice();
 
   return () => {
     if (getCurrentUser()) return true;

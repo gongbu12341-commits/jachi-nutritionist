@@ -12,7 +12,7 @@ const Login = ({ onLogin }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { notify } = useNotice();
-  // 💡 스키마 변경: 로그인 키가 '아이디' → 'user_email' (UNIQUE)로 바뀌었습니다.
+  // 이메일과 비밀번호로 로그인한다.
   const [email, setEmail] = useState(() => localStorage.getItem(SAVED_EMAIL_KEY) || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

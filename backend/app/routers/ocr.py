@@ -9,15 +9,89 @@
 #          ocr 모듈은 이 파일 import 시점이 아니라 "요청이 들어올 때" 지연 import 한다.
 # =========================================================
 import os
+import re
 import tempfile
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from ..database import get_conn
 from ..deps import get_current_user
 from ..schemas import OcrAnalyzeResponse
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+FOOD_ALIASES = {
+    "계란": "달걀",
+    "달걀": "달걀",
+    "닭가슴살": "닭가슴살",
+    "현미밥": "현미",
+    "방울토마토": "방울토마토",
+    "그릭요거트": "요구르트, 액상(농후), 플레인",
+    "요거트": "요구르트",
+    "프로틴음료": "단백질 음료",
+    "청양고추": "고추, 청양고추",
+    "대파": "파, 대파",
+    "쪽파": "파, 쪽파",
+    "삼겹살": "돼지고기, 삼겹살",
+    "느타리": "느타리버섯",
+    "새송이": "큰느타리버섯",
+    "팽이": "팽이버섯",
+    "표고": "표고버섯",
+}
+
+
+@router.get("/history", description="로그인한 사용자의 최근 영수증 분석 내역을 반환합니다.")
+def list_ocr_history(user_id: int = Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor(dictionary=True)
+    try:
+        cur.execute(
+            """
+            SELECT o.ocr_id, o.store_name, o.item_count, o.total_price, o.created_at,
+                   COUNT(i.id) AS saved_item_count
+            FROM OCR_record o
+            LEFT JOIN Inventory i ON i.ocr_id = o.ocr_id AND i.user_id = o.user_id
+            WHERE o.user_id = %s
+            GROUP BY o.ocr_id, o.store_name, o.item_count, o.total_price, o.created_at
+            ORDER BY o.created_at DESC, o.ocr_id DESC
+            LIMIT 30
+            """,
+            (user_id,),
+        )
+        items = cur.fetchall()
+    finally:
+        cur.close()
+        conn.close()
+    return {"items": items}
+
+
+def _food_search_terms(raw_name: str) -> list[str]:
+    """브랜드·용량·맛 표기를 걷어내 식품 사전 검색어를 만든다."""
+    normalized = re.sub(r"\s+", " ", (raw_name or "").strip())
+    compact = normalized.replace(" ", "")
+    terms = [target for source, target in FOOD_ALIASES.items() if source in compact]
+
+    cleaned = re.sub(r"\([^)]*\)", " ", normalized)
+    cleaned = re.sub(
+        r"\b\d+(?:\.\d+)?\s*(?:kg|g|mg|ml|l|구|입|개|봉|팩|병)\b",
+        " ",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"[^0-9A-Za-z가-힣 ]", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if cleaned:
+        terms.append(cleaned)
+        words = cleaned.split()
+        if len(words) > 1:
+            terms.extend([" ".join(words[1:]), words[-1]])
+
+    result = []
+    for term in terms:
+        if len(term.replace(" ", "")) >= 2 and term not in result:
+            result.append(term)
+    return result
 
 
 def _match_food(cur, raw_name: str):
@@ -37,55 +111,43 @@ def _match_food(cur, raw_name: str):
     - 매칭 실패 시 None.
     반환: dict(food_id, food_name, calories, protein, fat, carbs) 또는 None
     """
-    keyword = (raw_name or "").strip()
-    if not keyword:
+    search_terms = _food_search_terms(raw_name)
+    if not search_terms:
         return None
 
-    # 영수증 표기 → 식품사전 표기 동의어 보정
-    # (사전은 '달걀'만 있는데 영수증엔 '계란'이 흔한 것처럼, 표기가 다른 경우)
-    ALIASES = {
-        "계란": "달걀",
-        "계란말이": "달걀",
-        "삼겹살": "돼지고기, 삼겹살",
-        "대파": "파, 대파",
-        "쪽파": "파, 쪽파",
-        "청양고추": "고추, 청양고추",
-        "느타리": "느타리버섯",
-        "새송이": "큰느타리버섯",
-        "팽이": "팽이버섯",
-        "표고": "표고버섯",
-    }
-    keyword = ALIASES.get(keyword, keyword)
-
-    cur.execute(
-        """
-        SELECT food_id, food_name, calories, protein, fat, carbs
-        FROM Food_dictionary
-        WHERE food_name = %s
-           OR food_name LIKE %s      -- '양파, ...' (대표명 일치)
-           OR food_name LIKE %s      -- '양파 ...' / '양파%'
-           OR food_name LIKE %s      -- '%양파%'
-        ORDER BY
-          CASE
-            WHEN food_name = %s              THEN 0
-            WHEN food_name LIKE %s           THEN 1   -- '양파,%'
-            WHEN food_name LIKE %s           THEN 2   -- '양파%'
-            ELSE 3
-          END ASC,
-          CHAR_LENGTH(food_name) ASC
-        LIMIT 1
-        """,
-        (
-            keyword,
-            f"{keyword},%",
-            f"{keyword}%",
-            f"%{keyword}%",
-            keyword,
-            f"{keyword},%",
-            f"{keyword}%",
-        ),
-    )
-    return cur.fetchone()
+    for keyword in search_terms:
+        cur.execute(
+            """
+            SELECT food_id, food_name, calories, protein, fat, carbs
+            FROM Food_dictionary
+            WHERE food_name = %s
+               OR food_name LIKE %s
+               OR food_name LIKE %s
+               OR food_name LIKE %s
+            ORDER BY
+              CASE
+                WHEN food_name = %s THEN 0
+                WHEN food_name LIKE %s THEN 1
+                WHEN food_name LIKE %s THEN 2
+                ELSE 3
+              END ASC,
+              CHAR_LENGTH(food_name) ASC
+            LIMIT 1
+            """,
+            (
+                keyword,
+                f"{keyword},%",
+                f"{keyword}%",
+                f"%{keyword}%",
+                keyword,
+                f"{keyword},%",
+                f"{keyword}%",
+            ),
+        )
+        match = cur.fetchone()
+        if match is not None:
+            return match
+    return None
 
 
 @router.post(
@@ -101,14 +163,17 @@ async def analyze_receipt(
     file: UploadFile = File(..., description="영수증 사진 (image/*)"),
     user_id: int = Depends(get_current_user),
 ):
+    if file.content_type and not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=415, detail="이미지 파일만 업로드할 수 있습니다.")
+
     # 1) OCR 엔진 지연 로드 (미설치면 503으로 명확히 안내)
     try:
         from .. import ocr as receipt_ocr  # app/ocr.py (영수증 파서 엔진)
-    except Exception as e:  # noqa: BLE001 - easyocr/cv2 미설치 등
+    except Exception as e:
         raise HTTPException(
             status_code=503,
             detail=f"OCR 엔진을 불러올 수 없습니다. easyocr/opencv 설치가 필요합니다. ({e})",
-        )
+        ) from e
 
     # 2) 업로드 파일을 임시 파일로 저장
     suffix = os.path.splitext(file.filename or "")[1] or ".jpg"
@@ -116,19 +181,25 @@ async def analyze_receipt(
         contents = await file.read()
         if not contents:
             raise HTTPException(status_code=400, detail="빈 파일입니다.")
+        if len(contents) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413, detail="이미지는 10MB 이하만 업로드할 수 있습니다."
+            )
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
             tmp.write(contents)
             tmp_path = tmp.name
     except HTTPException:
         raise
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(status_code=400, detail=f"파일 저장 실패: {e}")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"파일 저장 실패: {e}") from e
 
     # 3) 영수증 파싱 → [{name, qty, unit_price, total}, ...]
     try:
-        parsed = receipt_ocr.parse_receipt(tmp_path)
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(status_code=422, detail=f"영수증 분석 실패: {e}")
+        receipt = receipt_ocr.parse_receipt_details(tmp_path)
+        parsed = receipt["items"]
+        store_name = receipt["store_name"]
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=f"영수증 분석 실패: {e}") from e
     finally:
         try:
             os.remove(tmp_path)
@@ -139,39 +210,56 @@ async def analyze_receipt(
     conn = get_conn()
     cur = conn.cursor(dictionary=True)
     try:
-        cur.execute("INSERT INTO OCR_record (user_id) VALUES (%s)", (user_id,))
+        analyzed_total = sum(int(item.get("total") or 0) for item in parsed)
+        cur.execute(
+            """INSERT INTO OCR_record (user_id, store_name, item_count, total_price)
+               VALUES (%s, %s, %s, %s)""",
+            (user_id, store_name, len(parsed), analyzed_total),
+        )
         ocr_id = cur.lastrowid
 
         items = []
         for it in parsed:
             match = _match_food(cur, it.get("name"))
             if match:
-                items.append({
-                    "food_id": match["food_id"],
-                    "food_name": match["food_name"],
-                    "custom_name": None,
-                    "price": it.get("unit_price"),
-                    "quantity": it.get("qty", 1),
-                    "unit": "개",
-                    "calories": float(match["calories"]) if match["calories"] is not None else None,
-                    "protein": float(match["protein"]) if match["protein"] is not None else None,
-                    "fat": float(match["fat"]) if match["fat"] is not None else None,
-                    "carbs": float(match["carbs"]) if match["carbs"] is not None else None,
-                })
+                items.append(
+                    {
+                        "food_id": match["food_id"],
+                        "food_name": match["food_name"],
+                        "custom_name": None,
+                        "original_name": it.get("name"),
+                        "price": it.get("unit_price"),
+                        "total_price": it.get("total"),
+                        "quantity": it.get("qty", 1),
+                        "unit": "개",
+                        "calories": float(match["calories"])
+                        if match["calories"] is not None
+                        else None,
+                        "protein": float(match["protein"])
+                        if match["protein"] is not None
+                        else None,
+                        "fat": float(match["fat"]) if match["fat"] is not None else None,
+                        "carbs": float(match["carbs"]) if match["carbs"] is not None else None,
+                    }
+                )
             else:
                 # 로컬 사전에 없음 → 미등록 처리 (custom_name만, 영양소 null)
-                items.append({
-                    "food_id": None,
-                    "food_name": None,
-                    "custom_name": it.get("name"),
-                    "price": it.get("unit_price"),
-                    "quantity": it.get("qty", 1),
-                    "unit": "개",
-                    "calories": None,
-                    "protein": None,
-                    "fat": None,
-                    "carbs": None,
-                })
+                items.append(
+                    {
+                        "food_id": None,
+                        "food_name": None,
+                        "custom_name": it.get("name"),
+                        "original_name": it.get("name"),
+                        "price": it.get("unit_price"),
+                        "total_price": it.get("total"),
+                        "quantity": it.get("qty", 1),
+                        "unit": "개",
+                        "calories": None,
+                        "protein": None,
+                        "fat": None,
+                        "carbs": None,
+                    }
+                )
 
         conn.commit()
     finally:
