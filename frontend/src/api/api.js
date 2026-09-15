@@ -2,9 +2,7 @@
 // 💡 API 레이어 (FastAPI 백엔드 실연동)
 // =========================================================
 
-import { mockPosts } from '../mocks/mockData';
-
-export const API_BASE = 'http://127.0.0.1:8000';
+export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000';
 
 const SESSION_KEY = 'jachi_session';
 
@@ -108,7 +106,13 @@ export function getCurrentUser() {
   const raw = localStorage.getItem(SESSION_KEY);
   if (!raw) return null;
 
-  const session = JSON.parse(raw);
+  let session;
+  try {
+    session = JSON.parse(raw);
+  } catch {
+    localStorage.removeItem(SESSION_KEY);
+    return null;
+  }
 
   if (!session.user_id || !session.token) {
     localStorage.removeItem(SESSION_KEY);
@@ -181,19 +185,18 @@ export async function withdrawAccount() {
 }
 
 // ---------------------------------------------------------
-// 🥕 식재료함 (Inventory) API
-//    deps.py의 임시 인증: X-Dev-User-Id 헤더로 user_id 전달 (없으면 서버가 1로 간주)
+// 🥕 식재료함 (Inventory) API — 다른 보호 API와 동일하게 JWT 인증 사용
 // ---------------------------------------------------------
 
-function devUserHeaders() {
+function authHeaders() {
   const me = getCurrentUser();
   if (!me) return null;
-  return { 'X-Dev-User-Id': String(me.user_id) };
+  return { Authorization: `Bearer ${me.token}` };
 }
 
 // GET /api/inventory/list → { items, total_price, total_calories }
 export async function getInventoryList() {
-  const headers = devUserHeaders();
+  const headers = authHeaders();
   if (!headers) throw new Error('로그인이 필요합니다.');
 
   const response = await fetch(`${API_BASE}/api/inventory/list`, { headers });
@@ -204,7 +207,7 @@ export async function getInventoryList() {
 
 // POST /api/inventory/add → { saved_count }
 export async function addInventoryItems(items, ocr_id = null) {
-  const headers = devUserHeaders();
+  const headers = authHeaders();
   if (!headers) throw new Error('로그인이 필요합니다.');
 
   const response = await fetch(`${API_BASE}/api/inventory/add`, {
@@ -220,7 +223,7 @@ export async function addInventoryItems(items, ocr_id = null) {
 
 // PUT /api/inventory/update/{id} → { updated, id }
 export async function updateInventoryItem(itemId, fields) {
-  const headers = devUserHeaders();
+  const headers = authHeaders();
   if (!headers) throw new Error('로그인이 필요합니다.');
 
   const response = await fetch(`${API_BASE}/api/inventory/update/${itemId}`, {
@@ -236,7 +239,7 @@ export async function updateInventoryItem(itemId, fields) {
 
 // DELETE /api/inventory/delete/{id} → { deleted, id }
 export async function deleteInventoryItem(itemId) {
-  const headers = devUserHeaders();
+  const headers = authHeaders();
   if (!headers) throw new Error('로그인이 필요합니다.');
 
   const response = await fetch(`${API_BASE}/api/inventory/delete/${itemId}`, {
@@ -250,149 +253,152 @@ export async function deleteInventoryItem(itemId) {
 }
 
 // ---------------------------------------------------------
-// 📝 게시글 / 💬 댓글 / ⭐ 별점 / 🧾 OCR (아직 팀원 백엔드 미완성이라 Mock 유지)
+// 📝 게시글 / 💬 댓글 / ⭐ 별점 (MySQL에 저장하는 실제 API)
 // ---------------------------------------------------------
 
-let posts = JSON.parse(JSON.stringify(mockPosts));
-let nextPostId = 100;
-let nextCommentId = 1000;
+// 게시판 요청에만 사용하는 공통 처리입니다. 서버가 HTML 오류를 보내도 안내 문구를 보여줍니다.
+async function requestBoard(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, options);
+  } catch {
+    throw new Error('서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.');
+  }
 
-const HOT_THRESHOLD = 100;
-const withComputed = (post) => ({
-  ...post,
-  is_hot: post.like_count >= HOT_THRESHOLD,
-  comment_count: post.comments?.length ?? post.comment_count ?? 0,
-});
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    let message = getErrorMessage(data || {}, '요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.');
+    if (Array.isArray(data?.detail)) {
+      message = data.detail.map((item) => item.msg).join('\n');
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  if (data === null) throw new Error('서버 응답을 읽지 못했습니다. 다시 시도해주세요.');
+  return data;
+}
+
+// GET /api/ocr/history → 최근 영수증 분석 요약
+export async function getOcrHistory() {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+
+  const response = await fetch(`${API_BASE}/api/ocr/history`, { headers });
+  const data = await response.json();
+  if (!response.ok) throw new Error(getErrorMessage(data, '영수증 분석 내역을 불러오지 못했습니다.'));
+  return data;
+}
+
+// 선택한 식재료를 하나의 요청과 DB 트랜잭션으로 삭제한다.
+export async function deleteInventoryItems(itemIds) {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+
+  const response = await fetch(`${API_BASE}/api/inventory/delete-selected`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ item_ids: itemIds }),
+  });
+
+  const data = await response.json();
+  if (!response.ok) throw new Error(getErrorMessage(data, '선택한 식재료 삭제에 실패했습니다.'));
+  return data;
+}
+
+function boardHeaders() {
+  const me = getCurrentUser();
+  if (!me) throw new Error('로그인이 필요합니다.');
+  return { 'Content-Type': 'application/json', Authorization: `Bearer ${me.token}` };
+}
 
 export async function getPosts() {
-  return posts.map(withComputed);
+  return requestBoard('/posts');
 }
 
 export async function getPost(postId) {
-  const post = posts.find((p) => p.post_id === Number(postId));
-  if (!post) return null;
-  post.view_count += 1;
-  return {
-    ...withComputed(post),
-    liked: likedPostIds.has(Number(postId)),
-    my_star: myRatings.get(Number(postId)) ?? 0,
-  };
+  const me = getCurrentUser();
+  try {
+    return await requestBoard(`/posts/${postId}`, {
+      headers: me ? { Authorization: `Bearer ${me.token}` } : {},
+    });
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
 }
 
 export async function getPopularPosts(limit = 5) {
-  return [...posts]
+  const posts = await getPosts();
+  return posts
     .sort((a, b) => {
       if (b.like_count !== a.like_count) return b.like_count - a.like_count;
       return b.avg_star - a.avg_star;
     })
-    .slice(0, limit)
-    .map(withComputed);
+    .slice(0, limit);
 }
 
 export async function getRecipesUnderBudget(maxPrice) {
+  const posts = await getPosts();
   return posts
-    .filter((p) => p.category_name === '레시피' && p.recipe_price != null && p.recipe_price <= maxPrice)
-    .map(withComputed);
+    .filter((p) => p.recipe_price != null && p.recipe_price <= maxPrice);
 }
 
-export async function createPost({ category_name, title, content }) {
-  const me = getCurrentUser();
-  const newPost = {
-    post_id: nextPostId++,
-    category_id: { 레시피: 1, 자유: 2, 꿀팁: 3 }[category_name] ?? 2,
-    category_name,
-    title,
-    content,
-    image_url: null,
-    recipe_price: null,
-    view_count: 0,
-    like_count: 0,
-    avg_star: 0,
-    rating_count: 0,
-    author_name: me?.user_name ?? '알 수 없음',
-    created_at: new Date().toISOString(),
-    comments: [],
-  };
-  posts = [newPost, ...posts];
-  return withComputed(newPost);
+export async function createPost({ category_name, title, content, ingredients, recipe_price, calories, image_url }) {
+  return requestBoard('/posts', {
+    method: 'POST',
+    headers: boardHeaders(),
+    body: JSON.stringify({
+      category_name, title, content,
+      ingredients: ingredients ?? null,
+      recipe_price: recipe_price ?? null,
+      calories: calories ?? null,
+      image_url: image_url ?? null,
+    }),
+  });
 }
 
 export async function createComment(postId, content) {
-  const me = getCurrentUser();
-  const post = posts.find((p) => p.post_id === Number(postId));
-  if (!post) throw new Error('게시글을 찾을 수 없습니다.');
-
-  const newComment = {
-    comment_id: nextCommentId++,
-    user_name: me?.user_name ?? '알 수 없음',
-    content,
-    created_at: new Date().toISOString(),
-  };
-  post.comments.push(newComment);
-  return newComment;
+  const trimmedContent = content.trim();
+  if (!trimmedContent) throw new Error('댓글 내용을 입력해주세요.');
+  if (trimmedContent.length > 500) throw new Error('댓글은 500자까지 입력할 수 있습니다.');
+  return requestBoard(`/posts/${postId}/comments`, {
+    method: 'POST',
+    headers: boardHeaders(),
+    body: JSON.stringify({ content: trimmedContent }),
+  });
 }
 
-const myRatings = new Map();
-const applyRating = (post, sumDelta, countDelta) => {
-  const newCount = post.rating_count + countDelta;
-  const newSum = post.avg_star * post.rating_count + sumDelta;
-  post.rating_count = newCount;
-  post.avg_star = newCount > 0 ? Math.round((newSum / newCount) * 10) / 10 : 0;
-};
+export async function updateComment(commentId, content) {
+  const trimmedContent = content.trim();
+  if (!trimmedContent) throw new Error('댓글 내용을 입력해주세요.');
+  if (trimmedContent.length > 500) throw new Error('댓글은 500자까지 입력할 수 있습니다.');
+  return requestBoard(`/comments/${commentId}`, {
+    method: 'PATCH',
+    headers: boardHeaders(),
+    body: JSON.stringify({ content: trimmedContent }),
+  });
+}
+
+export async function deleteComment(commentId) {
+  return requestBoard(`/comments/${commentId}`, {
+    method: 'DELETE',
+    headers: boardHeaders(),
+  });
+}
 
 export async function ratePost(postId, star) {
-  const post = posts.find((p) => p.post_id === Number(postId));
-  if (!post) throw new Error('게시글을 찾을 수 없습니다.');
-
-  const pid = Number(postId);
-  const prevStar = myRatings.get(pid);
-
-  if (prevStar != null) {
-    applyRating(post, star - prevStar, 0);
-  } else {
-    applyRating(post, star, 1);
-  }
-  myRatings.set(pid, star);
-
-  return { avg_star: post.avg_star, rating_count: post.rating_count, my_star: star };
+  return requestBoard(`/posts/${postId}/rating`, {
+    method: 'PUT', headers: boardHeaders(), body: JSON.stringify({ star }),
+  });
 }
 
 export async function unratePost(postId) {
-  const post = posts.find((p) => p.post_id === Number(postId));
-  if (!post) throw new Error('게시글을 찾을 수 없습니다.');
-
-  const pid = Number(postId);
-  const prevStar = myRatings.get(pid);
-  if (prevStar == null) {
-    return { avg_star: post.avg_star, rating_count: post.rating_count, my_star: 0 };
-  }
-
-  applyRating(post, -prevStar, -1);
-  myRatings.delete(pid);
-
-  return { avg_star: post.avg_star, rating_count: post.rating_count, my_star: 0 };
+  return requestBoard(`/posts/${postId}/rating`, { method: 'DELETE', headers: boardHeaders() });
 }
-
-const likedPostIds = new Set();
 
 export async function toggleLike(postId) {
-  const post = posts.find((p) => p.post_id === Number(postId));
-  if (!post) throw new Error('게시글을 찾을 수 없습니다.');
-
-  const pid = Number(postId);
-  if (likedPostIds.has(pid)) {
-    likedPostIds.delete(pid);
-    post.like_count -= 1;
-  } else {
-    likedPostIds.add(pid);
-    post.like_count += 1;
-  }
-
-  return { like_count: post.like_count, liked: likedPostIds.has(pid) };
-}
-
-export function hasLiked(postId) {
-  return likedPostIds.has(Number(postId));
+  return requestBoard(`/posts/${postId}/like`, { method: 'POST', headers: boardHeaders() });
 }
 
 // POST /api/ocr/analyze : 영수증 이미지를 백엔드로 보내 실제 OCR 분석을 받는다.
@@ -400,7 +406,7 @@ export function hasLiked(postId) {
 //   OCR은 이 앱의 핵심 기능이므로 mock을 두지 않는다.
 //   백엔드/OCR 엔진이 준비되지 않으면 에러를 그대로 올려 호출부(UploadCard)가 안내하게 한다.
 export async function analyzeReceipt(file) {
-  const headers = devUserHeaders();
+  const headers = authHeaders();
   if (!headers) throw new Error('로그인이 필요합니다.');
 
   const form = new FormData();

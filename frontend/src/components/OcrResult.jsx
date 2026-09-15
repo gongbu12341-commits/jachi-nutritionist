@@ -1,11 +1,14 @@
 import { CheckCircle2, Flame } from 'lucide-react';
 import { getInventoryItemName } from '../utils/utils';
 
-// 💡 스키마 변경: 분석 결과(items)는 이제 부모(UploadCard)가 API 호출로 받아서 넘겨줍니다.
-//    item 형태 = Inventory + Food_dictionary 조인:
+// UploadCard가 API로 받은 분석 결과를 표시한다.
+// item 형태 = Inventory + Food_dictionary 조인:
 //    { food_id, food_name, custom_name, price, quantity, unit, calories, protein, fat, carbs }
 const OcrResult = ({ items = [], onClose, onSave }) => {
-  const totalPrice = items.reduce((acc, item) => acc + (item.price || 0), 0);
+  const totalPrice = items.reduce(
+    (acc, item) => acc + (item.total_price ?? item.price ?? 0),
+    0,
+  );
 
   const handleSaveClick = () => {
     onSave(items);
@@ -33,8 +36,13 @@ const OcrResult = ({ items = [], onClose, onSave }) => {
                     <span className="text-xs text-gray-400 font-medium ml-1.5">{item.quantity}{item.unit}</span>
                   )}
                 </span>
-                <span className="text-orange-600 font-bold text-sm">{(item.price || 0).toLocaleString()}원</span>
+                <span className="text-orange-600 font-bold text-sm">
+                  {(item.total_price ?? item.price ?? 0).toLocaleString()}원
+                </span>
               </div>
+              {item.food_name && item.food_name !== item.original_name && (
+                <p className="text-[11px] text-gray-400 mt-1">영양정보 기준: {item.food_name}</p>
+              )}
               {/* 💡 kcal → calories (Food_dictionary), 사전 매칭 실패 시 영양정보 없음 표시 */}
               <div className="flex gap-2 mt-2 flex-wrap">
                 {item.calories != null ? (

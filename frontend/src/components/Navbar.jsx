@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { Settings, Bell, UserCircle, Menu, X, LogOut, LogIn, Moon, UserCog, Info } from 'lucide-react';
+import { Settings, Bell, UserCircle, Menu, X, LogOut, LogIn, Moon, UserCog, Info, Boxes } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import BudgetModal from './BudgetModal';
 import { useAuthGuard } from '../hooks/useAuthGuard';
 
-// 💡 스키마 변경: userId → userName (User.user_name 표시)
-//    userName이 없으면(비로그인) 눈팅 모드: 로그인 버튼만 노출
+// userName이 없으면 비회원 탐색 모드로 로그인 버튼만 노출한다.
 const Navbar = ({ userName, onLogout }) => {
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -61,6 +60,13 @@ const Navbar = ({ userName, onLogout }) => {
 
           {/* 가운데: 메뉴 */}
           <ul className="hidden lg:flex gap-8 font-bold list-none text-sm xl:text-base items-center">
+            {userName && (
+              <li>
+                <Link to="/inventory" className="hover:text-orange-100 whitespace-nowrap transition-colors flex items-center gap-1.5">
+                  <Boxes size={17} /> 식재료함
+                </Link>
+              </li>
+            )}
             <li>
               <Link to="/community" className="hover:text-orange-100 whitespace-nowrap transition-colors">커뮤니티</Link>
             </li>
@@ -195,6 +201,15 @@ const Navbar = ({ userName, onLogout }) => {
 
         {isMobileMenuOpen && (
           <div className="lg:hidden absolute top-full left-0 w-full bg-[#FBC02D] shadow-lg flex flex-col font-bold text-center border-t border-yellow-400">
+            {userName && (
+              <Link
+                to="/inventory"
+                className="py-4 border-t border-yellow-400 hover:bg-yellow-500 transition-colors"
+                onClick={() => setIsMobileMenuOpen(false)}
+              >
+                식재료함
+              </Link>
+            )}
             <Link
               to="/community"
               className="py-4 border-t border-yellow-400 hover:bg-yellow-500 transition-colors"

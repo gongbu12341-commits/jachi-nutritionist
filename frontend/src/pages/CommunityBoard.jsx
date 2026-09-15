@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Search, Edit3, MessageCircle, ThumbsUp, Flame, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
-import { getPosts, createPost } from '../api/api'; // 💡 data.js 직접 임포트 → API 레이어로 교체
+import { getPosts, createPost } from '../api/api';
 import { formatRelativeTime } from '../utils/utils';
 import { useAuthGuard } from '../hooks/useAuthGuard';
 import WritePostModal from '../components/WritePostModal';
@@ -17,9 +17,9 @@ const CommunityBoard = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [showWriteModal, setShowWriteModal] = useState(false);
 
-  const tabs = ['전체', '레시피', '꿀팁', '자유'];
+  const tabs = ['전체', '비건식', '다이어트', '맛', '가성비', '자유게시판'];
 
-  // 💡 마운트 시 서버(현재는 mock)에서 게시글 목록을 불러옵니다. (GET /posts)
+  // 마운트 시 서버에서 게시글 목록을 불러옵니다. (GET /posts)
   useEffect(() => {
     const loadPosts = async () => {
       try {
@@ -34,7 +34,7 @@ const CommunityBoard = () => {
     loadPosts();
   }, []);
 
-  // 💡 스키마 변경: category → category_name, author → author_name
+  // 검색어와 카테고리 조건을 함께 적용한다.
   const filteredPosts = posts.filter(post => {
     const matchTab = activeTab === '전체' || post.category_name === activeTab;
     const matchSearch = post.title.includes(searchQuery) || post.author_name.includes(searchQuery);
@@ -47,9 +47,12 @@ const CommunityBoard = () => {
   };
 
   // 💡 글 작성: POST /posts 호출 후 응답으로 받은 게시글을 목록 맨 앞에 추가
-  const handleSavePost = async ({ category, title, content }) => {
+  const handleSavePost = async ({ category, title, content, ingredients, recipe_price, calories, image_url }) => {
     try {
-      const newPost = await createPost({ category_name: category, title, content });
+      const newPost = await createPost({
+        category_name: category, title, content,
+        ingredients, recipe_price, calories, image_url,
+      });
       setPosts((prev) => [newPost, ...prev]);
     } catch (err) {
       alert(err.message);
@@ -127,8 +130,11 @@ const CommunityBoard = () => {
               >
                 <div className="w-20 text-center">
                   <span className={`text-xs font-bold px-2.5 py-1 rounded-md ${
-                    post.category_name === '레시피' ? 'bg-orange-100 text-orange-600' :
-                    post.category_name === '질문' ? 'bg-blue-100 text-blue-600' : 'bg-gray-100 text-gray-600'
+                    post.category_name === '비건식' ? 'bg-green-100 text-green-600' :
+                    post.category_name === '다이어트' ? 'bg-blue-100 text-blue-600' :
+                    post.category_name === '맛' ? 'bg-red-100 text-red-600' :
+                    post.category_name === '가성비' ? 'bg-orange-100 text-orange-600' :
+                    'bg-gray-100 text-gray-600'
                   }`}>
                     {post.category_name}
                   </span>

@@ -8,7 +8,7 @@ const FindPassword = () => {
   const navigate = useNavigate();
   const { notify } = useNotice();
 
-  // 💡 스키마 변경: '아이디' 대신 가입 시 사용한 이메일(user_email)로 본인 확인
+  // 가입 이메일과 닉네임으로 본인 정보를 확인한다.
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [isLoading, setIsLoading] = useState(false);

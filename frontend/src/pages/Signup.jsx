@@ -8,8 +8,7 @@ const Signup = () => {
   const navigate = useNavigate();
   const { notify } = useNotice();
 
-  // 💡 스키마 변경: User(user_name, user_email, user_password)
-  //    기존의 '아이디'는 사라지고 이메일이 로그인 키가 되었습니다.
+  // 이메일을 로그인 키로 사용하는 회원 정보를 등록한다.
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

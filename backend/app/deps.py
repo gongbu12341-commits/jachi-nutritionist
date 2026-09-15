@@ -1,9 +1,16 @@
-# 🚧 개발용 임시 인증 (auth 담당의 JWT 검증이 완성되면 이 함수만 교체)
-#
-#   지금은 요청 헤더 X-Dev-User-Id 값을 그대로 user_id로 신뢰한다.
-#   (실서비스에서는 절대 이렇게 하면 안 됨 — 토큰을 검증해서 user_id를 꺼내야 함)
-from fastapi import Header
+"""라우터에서 공통으로 사용하는 인증 의존성."""
 
-def get_current_user(x_dev_user_id: int | None = Header(default=None)) -> int:
-    # 헤더가 없으면 1번 유저로 간주 (Swagger에서 바로 테스트 가능하게)
-    return x_dev_user_id or 1
+from fastapi import Depends, HTTPException
+
+from .security import get_current_user as get_authenticated_user
+
+
+def get_current_user(user=Depends(get_authenticated_user)) -> int:
+    """유효한 JWT의 사용자 ID를 반환하고, 인증 실패 시 401을 보낸다."""
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="로그인이 필요합니다.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user.user_id

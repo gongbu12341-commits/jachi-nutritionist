@@ -26,7 +26,6 @@ export const formatRelativeTime = (dateString) => {
   return `${mm}.${dd}`;
 };
 
-// Inventory 항목의 표시 이름: 사전 매칭(food_name)이 있으면 그것을, 없으면 custom_name을 사용
-// (스키마: food_id 매칭 실패 시 custom_name에 직접 입력)
+// 카드에는 영수증 원문을 우선 표시하고 표준 식품명은 상세정보에서 별도로 보여준다.
 export const getInventoryItemName = (item) =>
-  item.custom_name || item.food_name || '(이름 없음)';
+  item.original_name || item.custom_name || item.food_name || '(이름 없음)';

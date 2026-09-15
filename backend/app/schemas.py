@@ -1,8 +1,5 @@
 # =========================================================
-# 요청/응답 데이터 형태 정의 (이게 곧 /docs 자동 명세서가 된다)
-#   - 인증(auth) 관련 스키마 + 식재료함(inventory) 관련 스키마를 한 파일로 통합.
-#     (예전에는 scheemas.py / schemas.py 두 파일로 나뉘어 있어 혼동을 유발했음)
-#   - Field(description=...) 로 각 항목 설명을 달면 Swagger에 그대로 표시된다.
+# 인증, 식재료함, OCR 요청·응답 모델. Field 설명은 OpenAPI 문서에도 표시된다.
 # =========================================================
 from pydantic import BaseModel, Field, model_validator
 
@@ -41,33 +38,50 @@ class ResetPasswordRequest(BaseModel):
 # ---------------------------------------------------------
 # 🥕 식재료함(inventory) 관련 스키마
 # ---------------------------------------------------------
-class InventoryItemIn(BaseModel):        # 저장 요청 1건
+class InventoryItemIn(BaseModel):  # 저장 요청 1건
     food_id: int | None = Field(
-        default=None, description="식품 사전(Food_dictionary)에 매칭된 경우의 id. 없으면 null.")
+        default=None, description="식품 사전(Food_dictionary)에 매칭된 경우의 id. 없으면 null."
+    )
     custom_name: str | None = Field(
-        default=None, description="사전에 없는 재료명을 직접 입력할 때 사용. food_id가 없으면 필수.")
-    price: int | None = Field(default=None, description="가격(원).")
+        default=None, description="사전에 없는 재료명을 직접 입력할 때 사용. food_id가 없으면 필수."
+    )
+    original_name: str | None = Field(default=None, description="영수증에서 인식한 실제 상품명.")
+    price: int | None = Field(default=None, description="상품 단가(원).")
+    total_price: int | None = Field(default=None, description="수량을 반영한 행 합계(원).")
     quantity: int | None = Field(default=None, description="수량.")
     unit: str | None = Field(default=None, description="단위 (예: 팩, 개, 망).")
+    food_category: str | None = Field(default=None, description="식재료 UI 대분류.")
 
     @model_validator(mode="after")
     def check_name(self):
-        if self.food_id is None and not self.custom_name:
-            raise ValueError("food_id 또는 custom_name 중 하나는 필요합니다.")
+        if self.food_id is None and not (self.custom_name or self.original_name):
+            raise ValueError("food_id, original_name 또는 custom_name 중 하나는 필요합니다.")
         return self
 
 
-class InventoryCreate(BaseModel):        # POST /inventory/add body
+class InventoryCreate(BaseModel):  # POST /inventory/add body
     ocr_id: int | None = Field(
-        default=None, description="OCR로 저장하는 경우 /ocr/analyze가 준 ocr_id. 수동 추가면 생략.")
+        default=None, description="OCR로 저장하는 경우 /ocr/analyze가 준 ocr_id. 수동 추가면 생략."
+    )
     items: list[InventoryItemIn] = Field(description="저장할 식재료 목록 (1개 이상).")
 
 
-class InventoryUpdate(BaseModel):        # PUT body (보낸 필드만 수정)
+class InventoryUpdate(BaseModel):  # PUT body (보낸 필드만 수정)
     custom_name: str | None = Field(default=None, description="재료명 수정값.")
-    price: int | None = Field(default=None, description="가격 수정값(원).")
+    original_name: str | None = Field(default=None, description="실제 상품명 수정값.")
+    price: int | None = Field(default=None, description="단가 수정값(원).")
+    total_price: int | None = Field(default=None, description="총액 수정값(원).")
     quantity: int | None = Field(default=None, description="수량 수정값.")
     unit: str | None = Field(default=None, description="단위 수정값.")
+    food_category: str | None = Field(default=None, description="식재료 UI 대분류 수정값.")
+
+
+class InventoryBulkDelete(BaseModel):
+    item_ids: list[int] = Field(
+        min_length=1,
+        max_length=500,
+        description="한 번에 삭제할 Inventory.id 목록.",
+    )
 
 
 # ---------------------------------------------------------
@@ -76,10 +90,18 @@ class InventoryUpdate(BaseModel):        # PUT body (보낸 필드만 수정)
 #    items 형태 = 프론트가 그대로 식재료함 저장/표시에 쓰는 Inventory+Food_dictionary 조인 모양
 # ---------------------------------------------------------
 class OcrItemOut(BaseModel):
-    food_id: int | None = Field(default=None, description="Food_dictionary 매칭 성공 시 id, 실패 시 null.")
-    food_name: str | None = Field(default=None, description="사전 매칭된 표준 재료명 (매칭 실패 시 null).")
-    custom_name: str | None = Field(default=None, description="사전에 없어 OCR 원문을 그대로 넣은 이름.")
-    price: int | None = Field(default=None, description="OCR로 인식한 가격(원).")
+    food_id: int | None = Field(
+        default=None, description="Food_dictionary 매칭 성공 시 id, 실패 시 null."
+    )
+    food_name: str | None = Field(
+        default=None, description="사전 매칭된 표준 재료명 (매칭 실패 시 null)."
+    )
+    custom_name: str | None = Field(
+        default=None, description="사전에 없어 OCR 원문을 그대로 넣은 이름."
+    )
+    original_name: str = Field(description="영수증에서 인식한 실제 상품명.")
+    price: int | None = Field(default=None, description="OCR로 인식한 단가(원).")
+    total_price: int | None = Field(default=None, description="OCR로 인식한 행 합계(원).")
     quantity: int | None = Field(default=None, description="OCR로 인식한 수량.")
     unit: str | None = Field(default=None, description="단위 (기본 '개').")
     calories: float | None = Field(default=None, description="사전 매칭 시 kcal, 실패 시 null.")

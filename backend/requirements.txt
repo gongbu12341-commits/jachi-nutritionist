@@ -4,16 +4,15 @@ sqlalchemy
 pymysql
 python-jose[cryptography]
 passlib[bcrypt]
-# passlib 1.7.4는 bcrypt 4.1+ / 5.x와 비호환(해싱 시 크래시) → 호환 버전 고정
+# passlib 1.7.4와 호환되는 bcrypt 버전
 bcrypt==4.0.1
 python-multipart
 pydantic[email]
 
-# 아래 두 개는 database.py가 실제로 import 하는데 기존 목록에 빠져 있었음
+# 데이터베이스 드라이버와 환경 변수 로더
 mysql-connector-python
 python-dotenv
 
-# OCR(영수증 분석) 기능용 - 용량이 큰 편이라 OCR을 쓸 때만 설치해도 됨
-# (미설치 시 /api/ocr/analyze 만 503을 반환하고 나머지 API는 정상 동작)
+# OCR 기능. 로딩에 실패하면 OCR API만 503을 반환한다.
 easyocr
 opencv-python-headless

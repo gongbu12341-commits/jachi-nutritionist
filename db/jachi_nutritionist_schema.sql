@@ -61,6 +61,9 @@ CREATE TABLE Food_dictionary (
 CREATE TABLE OCR_record (
     ocr_id         INT           NOT NULL AUTO_INCREMENT,
     user_id        INT           NOT NULL,
+    store_name     VARCHAR(50)   NOT NULL DEFAULT '마트', -- OCR로 인식한 상호·지점명
+    item_count     INT           NOT NULL DEFAULT 0,     -- 분석에서 인식한 상품 행 수
+    total_price    INT           NOT NULL DEFAULT 0,     -- 분석 당시 상품 합계
     created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (ocr_id),
     KEY idx_ocr_user (user_id),
@@ -80,6 +83,8 @@ CREATE TABLE Post (
     title          VARCHAR(45)   NOT NULL,
     content        TEXT          NULL,
     image_url      VARCHAR(255)  NULL,                   -- URL은 45자로 부족할 수 있어 255로
+    ingredients    JSON          NULL,                   -- 재료 태그 목록 (예: ["김치","참치","대파"])
+    calories       INT           NULL,                   -- 예상 칼로리(kcal). 자유게시판 글은 보통 NULL
     recipe_price   INT           NULL,                   -- 적정가 필터의 기준값 (예상 비용)
     view_count     INT           NOT NULL DEFAULT 0,
     created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -100,9 +105,12 @@ CREATE TABLE Inventory (
     user_id        INT           NOT NULL,
     ocr_id         INT           NULL,                   -- 수동 추가 시 NULL 가능
     food_id        INT           NULL,                   -- 사전 매칭 실패 시 NULL 가능
-    price          INT           NULL,
+    original_name  VARCHAR(150)  NULL,                   -- 영수증에 적힌 실제 상품명
+    price          INT           NULL,                   -- 상품 단가
+    total_price    INT           NULL,                   -- 수량을 반영한 행 합계
     quantity       INT           NULL,
     unit           VARCHAR(10)   NULL,
+    food_category  VARCHAR(20)   NOT NULL DEFAULT 'other', -- 식재료함 대표 아이콘 대분류
     custom_name    VARCHAR(100)  NULL,                   -- 사전에 없는 재료명 직접 입력
     created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -176,4 +184,4 @@ CREATE TABLE Post_like (
 
 
 -- (카테고리 3종)
-INSERT INTO Category (name) VALUES ('레시피'), ('자유'), ('꿀팁');
+INSERT INTO Category (name) VALUES ('비건식'), ('다이어트'), ('맛'), ('가성비'), ('자유게시판');

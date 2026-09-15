@@ -11,6 +11,7 @@ const RecipeDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const requireLogin = useAuthGuard(); // 💡 눈팅은 자유, 액션은 로그인 필수
+  const { notify, confirm } = useNotice();
 
   const [post, setPost] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -26,7 +27,7 @@ const RecipeDetail = () => {
   const commentPending = useRef(false); // 버튼과 Enter가 연속 실행되어도 한 번만 요청합니다.
   const pageVersion = useRef(0); // 이전 게시글의 늦은 응답을 구분합니다.
 
-  // ⭐ 게시글 단위 별점 (스키마 변경: 댓글 별점 → Post_rating 테이블로 분리)
+  // 게시글 단위 별점
   const [myStar, setMyStar] = useState(0);       // 내가 선택한 별점
   const [hoverStar, setHoverStar] = useState(0); // 마우스 오버 미리보기
 
@@ -67,8 +68,7 @@ const RecipeDetail = () => {
     return () => { pageVersion.current += 1; };
   }, [id, retryCount]);
 
-  // 💡 댓글 작성: POST /posts/{id}/comments
-  //    스키마 변경으로 댓글에는 더 이상 별점(rating)이 없습니다.
+  // 댓글 작성: POST /posts/{id}/comments
   const handleAddComment = async () => {
     if (commentPending.current) return;
     if (!requireLogin()) return; // 💬 댓글은 로그인 필수
@@ -241,13 +241,36 @@ const RecipeDetail = () => {
               </div>
             </div>
 
-            {/* 💡 category → category_name, price → recipe_price */}
-            {post.category_name === '레시피' && (
-              <div className="text-xl sm:text-2xl font-bold text-orange-600 bg-orange-50 px-4 py-2 rounded-xl">
-                예상 비용: {(post.recipe_price || 0).toLocaleString()}원
+            {/* 자유게시판이 아니면 예상 비용/칼로리 표시 */}
+            {post.category_name !== '자유게시판' && (post.recipe_price != null || post.calories != null) && (
+              <div className="flex flex-col gap-2 items-end">
+                {post.recipe_price != null && (
+                  <div className="text-xl sm:text-2xl font-bold text-orange-600 bg-orange-50 px-4 py-2 rounded-xl">
+                    예상 비용: {post.recipe_price.toLocaleString()}원
+                  </div>
+                )}
+                {post.calories != null && (
+                  <div className="text-base sm:text-lg font-bold text-green-600 bg-green-50 px-4 py-2 rounded-xl">
+                    예상 칼로리: {post.calories.toLocaleString()} kcal
+                  </div>
+                )}
               </div>
             )}
           </div>
+
+          {/* 재료 태그 */}
+          {post.ingredients && post.ingredients.length > 0 && (
+            <div className="mt-6">
+              <h3 className="text-sm font-bold text-gray-500 mb-2">재료</h3>
+              <div className="flex flex-wrap gap-2">
+                {post.ingredients.map((item) => (
+                  <span key={item} className="px-3 py-1.5 bg-orange-100 text-orange-700 rounded-full text-sm font-bold">
+                    {item}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           <hr className="my-8 border-gray-100" />
 
@@ -304,8 +327,7 @@ const RecipeDetail = () => {
             </h3>
 
             <div className="space-y-4 sm:space-y-6 mb-8 max-h-[400px] overflow-y-auto pr-2 scrollbar-hide">
-              {/* 💡 스키마 변경: 댓글에서 별점 표시 제거 (Comment 테이블에 star 없음)
-                     user → user_name, text → content, 작성 시각(created_at) 추가 */}
+              {/* 댓글 작성자, 내용, 작성 시각을 표시한다. */}
               {commentList.map(comment => (
                 <div key={comment.comment_id} className="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-orange-50">
                   <div className="flex justify-between items-center mb-2">

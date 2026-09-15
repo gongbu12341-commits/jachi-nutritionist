@@ -5,9 +5,9 @@ import NoticeModal from './NoticeModal';
 import { analyzeReceipt } from '../api/api';
 import { useAuthGuard } from '../hooks/useAuthGuard';
 
-const UploadCard = ({ onSaveIngredients }) => {
+const UploadCard = ({ onSaveIngredients, onAnalyzed }) => {
   const [isUploading, setIsUploading] = useState(false);
-  const [ocrItems, setOcrItems] = useState(null); // 💡 분석 결과를 상태로 보관
+  const [ocrResult, setOcrResult] = useState(null); // ocr_id와 상품 목록을 함께 보관
   const [notice, setNotice] = useState(null);      // 💡 안내 모달 { title, message } (없으면 null)
   const requireLogin = useAuthGuard();
 
@@ -19,7 +19,7 @@ const UploadCard = ({ onSaveIngredients }) => {
     }
   };
 
-  // 💡 스키마 변경: 파일을 서버로 보내 OCR 분석 (POST /ocr/analyze)
+  // 파일을 서버로 보내 OCR 분석 (POST /api/ocr/analyze)
   //    응답: { ocr_id, items: [...] } - OCR_record 생성 후 Inventory 후보 목록 반환
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
@@ -27,6 +27,7 @@ const UploadCard = ({ onSaveIngredients }) => {
       setIsUploading(true);
       try {
         const result = await analyzeReceipt(file);
+        onAnalyzed?.();
         // 💡 인식된 상품이 0건이면(영수증이 아니거나 글씨를 못 읽은 경우)
         //    빈 모달을 띄우지 않고 안내 모달을 띄운다.
         if (!result.items || result.items.length === 0) {
@@ -35,7 +36,7 @@ const UploadCard = ({ onSaveIngredients }) => {
             message: '영수증 사진이 맞는지, 글씨가 선명하게\n나오도록 다시 찍어서 올려주세요.',
           });
         } else {
-          setOcrItems(result.items);
+          setOcrResult(result);
         }
       } catch (err) {
         setNotice({
@@ -85,11 +86,11 @@ const UploadCard = ({ onSaveIngredients }) => {
       </div>
 
       {/* 💡 분석 결과가 있을 때만 모달 표시, items를 props로 전달 */}
-      {ocrItems && (
+      {ocrResult && (
         <OcrResult
-          items={ocrItems}
-          onClose={() => setOcrItems(null)}
-          onSave={onSaveIngredients}
+          items={ocrResult.items}
+          onClose={() => setOcrResult(null)}
+          onSave={(items) => onSaveIngredients(items, ocrResult.ocr_id)}
         />
       )}
 
