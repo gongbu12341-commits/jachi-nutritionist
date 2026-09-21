@@ -6,23 +6,25 @@ import { useNotice } from '../context/NoticeContext';
 const CATEGORIES = ['비건식', '다이어트', '맛', '가성비', '자유게시판'];
 const FREE_BOARD = '자유게시판';
 
-const WritePostModal = ({ onClose, onSave }) => {
+// initialValue를 넘기면 그 값이 채워진 '수정' 모드로 열린다. 없으면 기존처럼 새 글 작성.
+const WritePostModal = ({ onClose, onSave, initialValue = null }) => {
   const { notify } = useNotice();
+  const isEdit = initialValue !== null;
 
-  const [category, setCategory] = useState(CATEGORIES[0]); // 기본값: 비건식
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
+  const [category, setCategory] = useState(initialValue?.category_name ?? CATEGORIES[0]);
+  const [title, setTitle] = useState(initialValue?.title ?? '');
+  const [content, setContent] = useState(initialValue?.content ?? '');
 
   // 재료 태그 (기술스택처럼 하나씩 추가/삭제)
-  const [ingredients, setIngredients] = useState([]);
+  const [ingredients, setIngredients] = useState(initialValue?.ingredients ?? []);
   const [ingredientInput, setIngredientInput] = useState('');
 
   // 예상 비용/칼로리 (자유게시판이 아닐 때만 입력)
-  const [recipePrice, setRecipePrice] = useState('');
-  const [calories, setCalories] = useState('');
+  const [recipePrice, setRecipePrice] = useState(initialValue?.recipe_price?.toString() ?? '');
+  const [calories, setCalories] = useState(initialValue?.calories?.toString() ?? '');
 
   // 이미지 URL (원할 때만)
-  const [imageUrl, setImageUrl] = useState('');
+  const [imageUrl, setImageUrl] = useState(initialValue?.image_url ?? '');
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -90,7 +92,7 @@ const WritePostModal = ({ onClose, onSave }) => {
 
         <div className="flex justify-between items-center mb-6 border-b border-orange-100 pb-4">
           <h2 className="text-2xl font-black text-[#5D4037] flex items-center gap-2">
-            <PenLine className="text-orange-500" /> 새 글 쓰기
+            <PenLine className="text-orange-500" /> {isEdit ? '글 수정하기' : '새 글 쓰기'}
           </h2>
           <button onClick={onClose} disabled={isSaving} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
             <X size={24} className="text-gray-500" />
@@ -209,11 +211,14 @@ const WritePostModal = ({ onClose, onSave }) => {
           </div>
 
           {/* 내용 */}
+          {/* 💡 maxLength 20000: 백엔드는 본문을 65,535바이트로 제한한다.
+              한글 1자가 UTF-8에서 3바이트라 2만 자여도 6만 바이트로 여유가 있다. */}
           <textarea
             placeholder="내용을 자유롭게 작성해주세요..."
             value={content}
             disabled={isSaving}
             onChange={(e) => setContent(e.target.value)}
+            maxLength={20000}
             className="w-full h-48 p-4 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:border-orange-400 focus:bg-white transition-colors resize-none"
           />
 
@@ -223,7 +228,7 @@ const WritePostModal = ({ onClose, onSave }) => {
               취소
             </button>
             <button type="submit" disabled={isSaving} className="px-8 py-3 rounded-xl font-bold text-white bg-[#A1887F] hover:bg-[#8D6E63] shadow-md transition-colors">
-              {isSaving ? '저장 중...' : '등록하기'}
+              {isSaving ? '저장 중...' : isEdit ? '수정하기' : '등록하기'}
             </button>
           </div>
         </form>

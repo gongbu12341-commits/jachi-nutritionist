@@ -28,7 +28,7 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
   const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
 
-  // --- 내가 쓴 글 (author_name 기준으로 필터링) ---
+  // --- 내가 쓴 글 (user_id 기준으로 필터링) ---
   const [myPosts, setMyPosts] = useState(null); // null = 아직 불러오기 전
   const [postsError, setPostsError] = useState('');
   const [postsRetryCount, setPostsRetryCount] = useState(0);
@@ -41,16 +41,17 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
       try {
         const posts = await getPosts();
         if (!cancelled) {
-          setMyPosts(posts.filter((p) => p.author_name === user?.user_name));
+          // 닉네임은 중복될 수 있으므로 회원 번호로 비교한다.
+          setMyPosts(posts.filter((p) => p.user_id === user?.user_id));
         }
       } catch (err) {
         if (!cancelled) setPostsError(err.message || '내가 쓴 글을 불러오지 못했습니다.');
       }
     };
     loadMyPosts();
-    // 닉네임이 바뀌거나 화면을 떠나면 이전 응답은 반영하지 않습니다.
+    // 화면을 떠나거나 계정이 바뀌면 이전 응답은 반영하지 않습니다.
     return () => { cancelled = true; };
-  }, [user?.user_name, postsRetryCount]);
+  }, [user?.user_id, postsRetryCount]);
 
   const handleSaveName = async (e) => {
     e.preventDefault();

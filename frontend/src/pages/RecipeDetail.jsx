@@ -2,10 +2,11 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Star, MessageCircle, User, ArrowLeft, Send, Eye, Loader2, ThumbsUp, Pencil, Trash2, Check, X } from 'lucide-react';
 
-import { getPost, createComment, updateComment, deleteComment, getCurrentUser, ratePost, unratePost, toggleLike } from '../api/api';
+import { getPost, createComment, updateComment, deleteComment, getCurrentUser, ratePost, unratePost, toggleLike, updatePost, deletePost } from '../api/api';
 import { formatRelativeTime } from '../utils/utils';
 import { useAuthGuard } from '../hooks/useAuthGuard';
 import { useNotice } from '../context/NoticeContext';
+import WritePostModal from '../components/WritePostModal';
 
 const RecipeDetail = () => {
   const { id } = useParams();
@@ -35,6 +36,10 @@ const RecipeDetail = () => {
   const [liked, setLiked] = useState(false);
   const [isLiking, setIsLiking] = useState(false); // 연타 방지
   const [isRating, setIsRating] = useState(false);
+
+  // ✏️ 본인 글 수정 / 🗑 삭제
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [isDeletingPost, setIsDeletingPost] = useState(false);
 
   // 💡 GET /posts/{id} (조회수 증가 포함)
   useEffect(() => {
@@ -170,6 +175,38 @@ const RecipeDetail = () => {
     }
   };
 
+  // ✏️ 게시글 수정: PATCH /posts/{id}
+  //    실패하면 예외를 그대로 올려 모달이 열린 채로 오류 문구를 보여주게 한다.
+  const handleUpdatePost = async (form) => {
+    const updated = await updatePost(id, {
+      category_name: form.category,
+      title: form.title,
+      content: form.content,
+      ingredients: form.ingredients,
+      recipe_price: form.recipe_price,
+      calories: form.calories,
+      image_url: form.image_url,
+    });
+    setPost(updated);
+    setCommentList([...(updated.comments ?? [])]);
+  };
+
+  // 🗑 게시글 삭제: DELETE /posts/{id}
+  //    Post를 지우면 댓글·좋아요·별점은 FK의 ON DELETE CASCADE로 함께 사라진다.
+  const handleDeletePost = async () => {
+    if (isDeletingPost) return;
+    const accepted = await confirm('게시글을 삭제할까요? 댓글과 좋아요도 함께 사라지며 되돌릴 수 없습니다.');
+    if (!accepted) return;
+    setIsDeletingPost(true);
+    try {
+      await deletePost(id);
+      navigate('/community', { replace: true });
+    } catch (err) {
+      notify(err.message);
+      setIsDeletingPost(false); // 목록으로 못 넘어갔으니 버튼을 다시 살린다.
+    }
+  };
+
   const handleKeyDown = (e) => {
     // 한글 조합을 확정하는 Enter는 댓글 등록으로 처리하지 않습니다.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -206,12 +243,38 @@ const RecipeDetail = () => {
     );
   }
 
+  // 작성자 본인인지 판정한다. user_id는 GET /posts/{id} 응답에 들어 있다.
+  const isMyPost = post.user_id != null && post.user_id === getCurrentUser()?.user_id;
+
   return (
     <div className="max-w-4xl mx-auto p-4 sm:p-6 pt-10 animate-in fade-in duration-300">
 
-      <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-gray-500 mb-6 hover:text-orange-600 transition-colors font-bold">
-        <ArrowLeft size={20} /> <span>목록으로 돌아가기</span>
-      </button>
+      <div className="flex items-center justify-between gap-3 mb-6">
+        <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-gray-500 hover:text-orange-600 transition-colors font-bold">
+          <ArrowLeft size={20} /> <span>목록으로 돌아가기</span>
+        </button>
+
+        {/* 내 글에만 노출한다. 서버도 소유권을 다시 확인하므로 화면 조작만으로는 남의 글을 못 건드린다. */}
+        {isMyPost && (
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => setShowEditModal(true)}
+              disabled={isDeletingPost}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 disabled:opacity-50 transition-colors"
+            >
+              <Pencil size={15} /> 수정
+            </button>
+            <button
+              onClick={handleDeletePost}
+              disabled={isDeletingPost}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold text-red-500 bg-red-50 hover:bg-red-100 disabled:opacity-50 transition-colors"
+            >
+              {isDeletingPost ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+              {isDeletingPost ? '삭제 중...' : '삭제'}
+            </button>
+          </div>
+        )}
+      </div>
 
       <div className="bg-white rounded-[30px] sm:rounded-[40px] shadow-sm border border-orange-50 overflow-hidden">
 
@@ -404,6 +467,15 @@ const RecipeDetail = () => {
           </div>
         </div>
       </div>
+
+      {/* 글쓰기 모달을 그대로 재사용한다. initialValue가 있으면 수정 모드로 열린다. */}
+      {showEditModal && (
+        <WritePostModal
+          initialValue={post}
+          onClose={() => setShowEditModal(false)}
+          onSave={handleUpdatePost}
+        />
+      )}
     </div>
   );
 };

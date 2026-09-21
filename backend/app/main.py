@@ -64,10 +64,15 @@ class PostCreate(BaseModel):
     image_url: str | None = None
 
 
+class PostUpdate(PostCreate):
+    """게시글 수정(PATCH /posts/{post_id}) 요청 body. 작성과 같은 항목을 모두 보낸다."""
+
+
 class PostListItem(BaseModel):
     """게시글 목록(GET /posts)에서 게시글 1개를 표현하는 형태"""
 
     post_id: int
+    user_id: int  # 작성자 회원 번호. 프론트에서 본인 글 여부를 판별한다.
     category_name: str
     title: str
     author_name: str
@@ -139,7 +144,7 @@ class RatingResponse(BaseModel):
 # 게시글과 댓글을 MySQL에서 읽는다. 서버를 다시 켜도 내용이 남는다.
 # 개수를 따로 계산하면 좋아요와 댓글이 여러 개여도 중복해서 세지 않는다.
 POST_SELECT = """
-    SELECT p.post_id, c.name AS category_name, p.title, p.content,
+    SELECT p.post_id, p.user_id, c.name AS category_name, p.title, p.content,
            u.user_name AS author_name, p.created_at, p.view_count,
            p.recipe_price, p.image_url, p.ingredients, p.calories,
            (SELECT COUNT(*) FROM Post_like l
@@ -210,6 +215,7 @@ def _to_list_item(post: dict) -> dict:
     """내부 저장 형태(dict) -> PostListItem 응답 형태로 변환"""
     return {
         "post_id": post["post_id"],
+        "user_id": post["user_id"],
         "category_name": post["category_name"],
         "title": post["title"],
         "author_name": post["author_name"],
@@ -276,6 +282,18 @@ def _lock_post(post_id: int, cur):
         raise HTTPException(status_code=404, detail="게시글을 찾을 수 없습니다.")
 
 
+def _lock_own_post(post_id: int, cur, user_id: int, action: str):
+    """본인 글일 때만 수정·삭제하도록 확인하고, 같은 글의 요청은 순서대로 처리한다."""
+    cur.execute("SELECT user_id FROM Post WHERE post_id = %s FOR UPDATE", (post_id,))
+    post = cur.fetchone()
+    if post is None:
+        raise HTTPException(status_code=404, detail="게시글을 찾을 수 없습니다.")
+    if post["user_id"] != user_id:
+        raise HTTPException(
+            status_code=403, detail=f"본인이 작성한 게시글만 {action}할 수 있습니다."
+        )
+
+
 def _get_comments(post_id: int, cur) -> list[dict]:
     """댓글을 작성 순서대로 가져온다. 이름은 회원 테이블에서 읽는다."""
     cur.execute(
@@ -292,6 +310,32 @@ def _get_comments(post_id: int, cur) -> list[dict]:
     for comment in comments:
         comment["created_at"] = _date_text(comment["created_at"])
     return comments
+
+
+def _clean_post_payload(payload) -> tuple[str, str, list[str] | None]:
+    """글 작성과 수정이 같은 입력 규칙을 쓰도록 검증과 정리를 한곳에 모은다."""
+    title = payload.title.strip()
+    content = payload.content.strip()
+    if not title or len(title) > 45:
+        raise HTTPException(status_code=400, detail="제목은 1자에서 45자 사이로 입력해 주세요.")
+    if not content or len(content.encode("utf-8")) > 65535:
+        raise HTTPException(status_code=400, detail="본문이 비어 있거나 너무 깁니다.")
+    if payload.image_url is not None and len(payload.image_url) > 255:
+        raise HTTPException(status_code=400, detail="이미지 주소는 255자 이하로 입력해 주세요.")
+    if payload.recipe_price is not None and not (0 <= payload.recipe_price <= 2147483647):
+        raise HTTPException(status_code=400, detail="예상 비용을 올바르게 입력해 주세요.")
+    if payload.calories is not None and not (0 <= payload.calories <= 2147483647):
+        raise HTTPException(status_code=400, detail="예상 칼로리를 올바르게 입력해 주세요.")
+    # 재료 태그: 빈 값 제거 + 공백 정리. 최대 30개, 각 20자로 제한.
+    ingredients = None
+    if payload.ingredients:
+        cleaned = [i.strip() for i in payload.ingredients if i and i.strip()]
+        if len(cleaned) > 30:
+            raise HTTPException(status_code=400, detail="재료는 최대 30개까지 넣을 수 있습니다.")
+        if any(len(i) > 20 for i in cleaned):
+            raise HTTPException(status_code=400, detail="재료 이름은 20자 이하로 입력해 주세요.")
+        ingredients = cleaned or None
+    return title, content, ingredients
 
 
 # 게시판 목록
@@ -333,27 +377,7 @@ def get_post(post_id: int, user=Depends(_optional_user)):
 # 게시글 작성
 @app.post("/posts", response_model=PostDetail, status_code=201)
 def create_post(payload: PostCreate, user=Depends(_login_user)):
-    title = payload.title.strip()
-    content = payload.content.strip()
-    if not title or len(title) > 45:
-        raise HTTPException(status_code=400, detail="제목은 1자에서 45자 사이로 입력해 주세요.")
-    if not content or len(content.encode("utf-8")) > 65535:
-        raise HTTPException(status_code=400, detail="본문이 비어 있거나 너무 깁니다.")
-    if payload.image_url is not None and len(payload.image_url) > 255:
-        raise HTTPException(status_code=400, detail="이미지 주소는 255자 이하로 입력해 주세요.")
-    if payload.recipe_price is not None and not (0 <= payload.recipe_price <= 2147483647):
-        raise HTTPException(status_code=400, detail="예상 비용을 올바르게 입력해 주세요.")
-    if payload.calories is not None and not (0 <= payload.calories <= 2147483647):
-        raise HTTPException(status_code=400, detail="예상 칼로리를 올바르게 입력해 주세요.")
-    # 재료 태그: 빈 값 제거 + 공백 정리. 최대 30개, 각 20자로 제한.
-    ingredients = None
-    if payload.ingredients:
-        cleaned = [i.strip() for i in payload.ingredients if i and i.strip()]
-        if len(cleaned) > 30:
-            raise HTTPException(status_code=400, detail="재료는 최대 30개까지 넣을 수 있습니다.")
-        if any(len(i) > 20 for i in cleaned):
-            raise HTTPException(status_code=400, detail="재료 이름은 20자 이하로 입력해 주세요.")
-        ingredients = cleaned or None
+    title, content, ingredients = _clean_post_payload(payload)
 
     conn = get_conn()
     cur = conn.cursor(dictionary=True)
@@ -384,6 +408,69 @@ def create_post(payload: PostCreate, user=Depends(_login_user)):
         result = _to_detail(post)
         conn.commit()
         return result
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+        conn.close()
+
+
+# 게시글 수정
+@app.patch("/posts/{post_id}", response_model=PostDetail)
+def update_post(post_id: int, payload: PostUpdate, user=Depends(_login_user)):
+    title, content, ingredients = _clean_post_payload(payload)
+
+    conn = get_conn()
+    cur = conn.cursor(dictionary=True)
+    try:
+        _lock_own_post(post_id, cur, user.user_id, "수정")
+        cur.execute("SELECT category_id FROM Category WHERE name = %s", (payload.category_name,))
+        category = cur.fetchone()
+        if category is None:
+            raise HTTPException(status_code=400, detail="등록되지 않은 카테고리입니다.")
+        cur.execute(
+            """
+            UPDATE Post
+               SET category_id = %s, title = %s, content = %s,
+                   recipe_price = %s, image_url = %s, ingredients = %s, calories = %s
+             WHERE post_id = %s
+        """,
+            (
+                category["category_id"],
+                title,
+                content,
+                payload.recipe_price,
+                payload.image_url,
+                json.dumps(ingredients, ensure_ascii=False) if ingredients else None,
+                payload.calories,
+                post_id,
+            ),
+        )
+        # 수정으로 조회수가 늘지 않도록 _find_post만 사용한다.
+        post = _find_post(post_id, cur, user.user_id)
+        comments = _get_comments(post_id, cur)
+        result = _to_detail(post, comments)
+        conn.commit()
+        return result
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+        conn.close()
+
+
+# 게시글 삭제. 댓글·좋아요·별점은 FK의 ON DELETE CASCADE로 함께 정리된다.
+@app.delete("/posts/{post_id}")
+def delete_post(post_id: int, user=Depends(_login_user)):
+    conn = get_conn()
+    cur = conn.cursor(dictionary=True)
+    try:
+        _lock_own_post(post_id, cur, user.user_id, "삭제")
+        cur.execute("DELETE FROM Post WHERE post_id = %s", (post_id,))
+        conn.commit()
+        return {"deleted": True, "post_id": post_id}
     except Exception:
         conn.rollback()
         raise
