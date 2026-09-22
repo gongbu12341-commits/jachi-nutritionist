@@ -358,6 +358,27 @@ export async function createPost({ category_name, title, content, ingredients, r
   });
 }
 
+export async function updatePost(postId, { category_name, title, content, ingredients, recipe_price, calories, image_url }) {
+  return requestBoard(`/posts/${postId}`, {
+    method: 'PATCH',
+    headers: boardHeaders(),
+    body: JSON.stringify({
+      category_name, title, content,
+      ingredients: ingredients ?? null,
+      recipe_price: recipe_price ?? null,
+      calories: calories ?? null,
+      image_url: image_url ?? null,
+    }),
+  });
+}
+
+export async function deletePost(postId) {
+  return requestBoard(`/posts/${postId}`, {
+    method: 'DELETE',
+    headers: boardHeaders(),
+  });
+}
+
 export async function createComment(postId, content) {
   const trimmedContent = content.trim();
   if (!trimmedContent) throw new Error('댓글 내용을 입력해주세요.');

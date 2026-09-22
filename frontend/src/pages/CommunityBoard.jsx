@@ -35,9 +35,13 @@ const CommunityBoard = () => {
   }, []);
 
   // 검색어와 카테고리 조건을 함께 적용한다.
+  // 검색어는 대소문자와 앞뒤 공백을 무시해서 'Kimchi'로도 'kimchi'를 찾을 수 있게 한다.
+  const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredPosts = posts.filter(post => {
     const matchTab = activeTab === '전체' || post.category_name === activeTab;
-    const matchSearch = post.title.includes(searchQuery) || post.author_name.includes(searchQuery);
+    const matchSearch = !normalizedQuery
+      || post.title.toLowerCase().includes(normalizedQuery)
+      || post.author_name.toLowerCase().includes(normalizedQuery);
     return matchTab && matchSearch;
   });
 
@@ -47,16 +51,14 @@ const CommunityBoard = () => {
   };
 
   // 💡 글 작성: POST /posts 호출 후 응답으로 받은 게시글을 목록 맨 앞에 추가
+  //    저장에 실패하면 예외를 그대로 올린다. 여기서 잡아 버리면 모달이 성공으로 알고 닫혀
+  //    작성 중이던 내용이 사라지기 때문이다. 모달이 열린 채로 오류 문구를 보여준다.
   const handleSavePost = async ({ category, title, content, ingredients, recipe_price, calories, image_url }) => {
-    try {
-      const newPost = await createPost({
-        category_name: category, title, content,
-        ingredients, recipe_price, calories, image_url,
-      });
-      setPosts((prev) => [newPost, ...prev]);
-    } catch (err) {
-      alert(err.message);
-    }
+    const newPost = await createPost({
+      category_name: category, title, content,
+      ingredients, recipe_price, calories, image_url,
+    });
+    setPosts((prev) => [newPost, ...prev]);
   };
 
   return (
@@ -144,7 +146,7 @@ const CommunityBoard = () => {
                   <span className="font-bold text-gray-800 group-hover:text-orange-600 transition-colors truncate">
                     {post.title}
                   </span>
-                  {/* 💡 is_hot은 이제 계산 필드 (like_count 기준, api.js에서 부여) */}
+                  {/* 💡 is_hot은 백엔드가 like_count >= HOT_THRESHOLD로 계산해서 내려준다. */}
                   {post.is_hot && <Flame size={16} className="text-red-500 fill-red-500 shrink-0" />}
 
                   <div className="flex md:hidden items-center gap-2 text-xs text-gray-400 ml-2 shrink-0">
