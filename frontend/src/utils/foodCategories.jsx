@@ -9,7 +9,7 @@ export const FOOD_CATEGORIES = [
   { key: 'dairy', label: '유제품·달걀' },
   { key: 'grain', label: '곡류' },
   { key: 'drink', label: '음료' },
-  { key: 'other', label: '기타' },
+  { key: 'other', label: '양념·기타' },
 ];
 
 export const CATEGORY_STYLE = {
@@ -20,10 +20,12 @@ export const CATEGORY_STYLE = {
   dairy: { label: '유제품·달걀', tile: 'bg-amber-50', icon: 'text-amber-600' },
   grain: { label: '곡류', tile: 'bg-[#F3EBDB]', icon: 'text-[#95662B]' },
   drink: { label: '음료', tile: 'bg-indigo-50', icon: 'text-indigo-500' },
-  other: { label: '기타', tile: 'bg-cream-deep', icon: 'text-muted' },
+  other: { label: '양념·기타', tile: 'bg-cream-deep', icon: 'text-muted' },
 };
 
 const CATEGORY_KEYWORDS = [
+  // 양념은 '고추장'이 '고추'(채소)에 걸리지 않도록 가장 먼저 검사한다.
+  ['other', ['고추장', '된장', '쌈장', '춘장', '간장', '소스', '케첩', '마요', '식초', '참기름', '들기름', '식용유', '올리브유', '드레싱', '액젓', '소금', '설탕', '후추', '조미료', '고춧가루', '물엿', '올리고당']],
   ['seafood', ['생선', '고등어', '연어', '참치', '오징어', '문어', '낙지', '새우', '게', '조개', '굴', '전복', '해산물']],
   ['dairy', ['우유', '요거트', '요구르트', '치즈', '버터', '크림', '계란', '달걀', '난황', '난백']],
   ['meat', ['닭', '치킨', '소고기', '쇠고기', '돼지', '삼겹살', '목살', '고기', '햄', '소시지', '오리']],

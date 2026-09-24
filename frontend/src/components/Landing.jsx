@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Boxes, ChefHat, ReceiptText, Search, Sprout, Wallet } from 'lucide-react';
 
 import { getPosts } from '../api/api';
-import CategoryIcon from './CategoryIcon';
+import FoodIcon from './FoodIcon';
 import PopularPosts from './PopularPosts';
 
 // 비로그인 방문자에게 보여주는 소개 화면
@@ -134,10 +134,10 @@ const HeroVisual = () => (
           <Search size={12} /> 재료나 레시피 검색
         </div>
         <div className="mt-4 grid grid-cols-4 gap-2">
-          {[['vegetable', '채소'], ['meat', '육류'], ['dairy', '달걀'], ['grain', '곡류']].map(([key, label]) => (
+          {[['브로콜리', '채소'], ['삼겹살', '육류'], ['계란', '달걀'], ['쌀', '곡류']].map(([key, label]) => (
             <div key={key} className="flex flex-col items-center gap-1 rounded-2xl bg-paper py-2.5">
-              <span className="scale-[0.55]"><CategoryIcon category={key} /></span>
-              <span className="-mt-2 text-[10px] font-medium text-ink">{label}</span>
+              <FoodIcon name={key} size={22} />
+              <span className="text-[10px] font-medium text-ink">{label}</span>
             </div>
           ))}
         </div>

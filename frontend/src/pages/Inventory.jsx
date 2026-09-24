@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Check, ListChecks, Loader2, Package, Pencil, Save, Search, Trash2, X } from 'lucide-react';
 
 import { deleteInventoryItems, getInventoryList, updateInventoryItem } from '../api/api';
-import CategoryIcon from '../components/CategoryIcon';
+import FoodIcon from '../components/FoodIcon';
 import { useNotice } from '../context/NoticeContext';
 import { CATEGORY_STYLE, FOOD_CATEGORIES, getFoodCategory } from '../utils/foodCategories';
 import { getInventoryItemName } from '../utils/utils';
@@ -314,7 +314,7 @@ const InventoryCard = ({ item, opened, selectionMode, selected, onSelect, onTogg
         </span>
       )}
       <div className={`flex aspect-[5/4] items-center justify-center rounded-2xl ${style.tile}`}>
-        <CategoryIcon category={category} />
+        <FoodIcon name={name} fallbackName={item.food_name} category={category} size={46} className="drop-shadow-sm transition-transform duration-200 group-hover:scale-110" />
       </div>
       <div className="px-1 pb-1 pt-3">
         <h2 className="line-clamp-2 min-h-[2.5em] text-sm font-semibold leading-tight text-ink">{name}</h2>
