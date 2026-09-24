@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { Star, MessageCircle, ArrowLeft, Send, Eye, Loader2, ThumbsUp, Pencil, Trash2, Check, X, CircleCheck, UtensilsCrossed, CookingPot, Boxes } from 'lucide-react';
+import { Star, MessageCircle, ArrowLeft, Send, Eye, Loader2, ThumbsUp, Pencil, Trash2, Check, X, CircleCheck, UtensilsCrossed, Boxes } from 'lucide-react';
 
 import { getPost, createComment, updateComment, deleteComment, getCurrentUser, ratePost, unratePost, toggleLike, deletePost, getInventoryList } from '../api/api';
 import { formatRelativeTime } from '../utils/utils';
 import { FREE_BOARD, formatPostDate, getPostCategoryStyle } from '../utils/postCategories';
 import { buildPantryNames, hasIngredient } from '../utils/recipeMatch';
 import { useAuthGuard } from '../hooks/useAuthGuard';
+import ToolIcon from '../components/ToolIcon';
 import { useNotice } from '../context/NoticeContext';
 
 const RecipeDetail = () => {
@@ -474,7 +475,7 @@ const RecipeDetail = () => {
               <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {tools.map((tool) => (
                   <li key={tool} className="card flex flex-col items-center gap-2 px-3 py-5 text-center">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream text-forest"><CookingPot size={22} /></span>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream text-forest"><ToolIcon name={tool} size={22} /></span>
                     <span className="text-sm font-medium text-ink">{tool}</span>
                   </li>
                 ))}

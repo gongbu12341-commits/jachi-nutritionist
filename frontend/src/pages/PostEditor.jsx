@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, ImageIcon, Loader2, Plus, X } from 'luci
 
 import { createPost, getCurrentUser, getPost, updatePost } from '../api/api';
 import { useNotice } from '../context/NoticeContext';
+import ToolIcon from '../components/ToolIcon';
 import { FREE_BOARD, POST_CATEGORIES } from '../utils/postCategories';
 
 const RECIPE_CATEGORIES = POST_CATEGORIES.filter((c) => c !== FREE_BOARD);
@@ -223,7 +224,8 @@ const PostEditor = () => {
               {form.tools.length > 0 && (
                 <ul className="mt-3 flex flex-wrap gap-2">
                   {form.tools.map((tool) => (
-                    <li key={tool} className="flex items-center gap-1 rounded-full border border-line bg-paper py-1.5 pl-3 pr-1.5 text-sm font-medium text-ink">
+                    <li key={tool} className="flex items-center gap-1.5 rounded-full border border-line bg-paper py-1.5 pl-2.5 pr-1.5 text-sm font-medium text-ink">
+                      <ToolIcon name={tool} size={15} className="text-forest" />
                       {tool}
                       <button type="button" onClick={() => set({ tools: form.tools.filter((t) => t !== tool) })} aria-label={`${tool} 삭제`} className="rounded-full p-0.5 text-muted hover:bg-cream hover:text-ink"><X size={14} /></button>
                     </li>
