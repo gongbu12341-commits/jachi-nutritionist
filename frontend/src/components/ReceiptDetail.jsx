@@ -52,47 +52,48 @@ export default function ReceiptDetail({ receipt, onClose, onDeleted }) {
 
   return (
     <dialog ref={dialog} onCancel={(event) => { if (deleting) event.preventDefault(); else onClose(); }} aria-labelledby="receipt-title"
-      className="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] rounded-[28px] p-0 text-[#5D4037] shadow-2xl backdrop:bg-black/50">
-      <div className="flex flex-col max-h-[85vh]">
-        <header className="p-5 border-b border-orange-100 flex items-start justify-between gap-3 shrink-0">
-          <div>
-            <h2 id="receipt-title" className="text-xl font-black flex items-center gap-2">
-              <ReceiptText className="text-orange-500 shrink-0" /> {receipt.store_name || '마트'} 영수증
-            </h2>
-            <p className="text-xs text-gray-500 mt-2">{String(receipt.created_at).replace('T', ' ')} 분석</p>
+      className="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] rounded-[28px] border border-line bg-paper p-0 text-body shadow-lift">
+      <div className="flex max-h-[85vh] flex-col">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line p-6">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-peach-soft text-terra"><ReceiptText size={20} /></span>
+            <div>
+              <h2 id="receipt-title" className="text-lg font-bold">{receipt.store_name || '마트'} 영수증</h2>
+              <p className="mt-0.5 text-xs text-muted">{String(receipt.created_at).replace('T', ' ')} 분석</p>
+            </div>
           </div>
-          <button autoFocus type="button" disabled={deleting} onClick={onClose} aria-label="상세 창 닫기" className="p-2 rounded-lg hover:bg-orange-50"><X size={22} /></button>
+          <button autoFocus type="button" disabled={deleting} onClick={onClose} aria-label="상세 창 닫기" className="icon-btn"><X size={20} /></button>
         </header>
-        <div className="overflow-y-auto overscroll-contain p-5">
+        <div className="overflow-y-auto overscroll-contain p-6">
           {error ? (
-            <div role="alert" className="text-center py-8">
-              <p>{error}</p>
-              <button type="button" onClick={() => { setError(''); setRetry((v) => v + 1); }} className="mt-4 text-orange-600 font-bold">다시 시도</button>
+            <div role="alert" className="py-8 text-center">
+              <p className="text-muted">{error}</p>
+              <button type="button" onClick={() => { setError(''); setRetry((v) => v + 1); }} className="btn btn-secondary mt-4">다시 시도</button>
             </div>
           ) : !data ? (
-            <div role="status" className="flex justify-center gap-2 py-12"><Loader2 className="animate-spin" /> 불러오는 중…</div>
+            <div role="status" className="flex justify-center gap-2 py-12 text-muted"><Loader2 className="animate-spin" /> 불러오는 중…</div>
           ) : (
             <>
               {data.source === 'inventory' && (
-                <p className="text-sm bg-orange-50 p-3 rounded-xl mb-4">
+                <p className="mb-4 rounded-2xl bg-peach-soft p-4 text-sm leading-relaxed text-terra">
                   이전 분석은 원본 결과가 남아 있지 않아 현재 식재료함에 남은 항목을 표시합니다. 수정·삭제된 항목 때문에 당시 결과와 다를 수 있어요.
                 </p>
               )}
-              <p className="text-sm mb-4">분석 당시 {data.item_count}개 인식 · 품목 합계 <strong>{amount(data.total_price)}</strong></p>
+              <p className="mb-4 text-sm text-muted">분석 당시 {data.item_count}개 인식 · 품목 합계 <strong className="text-ink">{amount(data.total_price)}</strong></p>
               {data.items.length === 0 ? (
-                <p className="text-center text-gray-500 py-8">{data.source === 'snapshot' ? '인식된 상품이 없습니다.' : '현재 조회할 수 있는 상품이 없습니다.'}</p>
+                <p className="py-8 text-center text-muted">{data.source === 'snapshot' ? '인식된 상품이 없습니다.' : '현재 조회할 수 있는 상품이 없습니다.'}</p>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {data.items.map((item, index) => (
-                    <article key={index} className="border border-orange-100 rounded-2xl p-4 bg-orange-50/40">
-                      <h3 className="font-bold break-words">{item.original_name || item.custom_name || item.food_name || '이름 없음'}</h3>
-                      <dl className="grid grid-cols-3 gap-2 mt-3 text-sm">
-                        <div><dt className="text-gray-500 text-xs">수량</dt><dd>{amount(item.quantity, item.unit || '개')}</dd></div>
-                        <div><dt className="text-gray-500 text-xs">단가</dt><dd>{amount(item.price)}</dd></div>
-                        <div><dt className="text-gray-500 text-xs">금액</dt><dd className="font-bold text-orange-600">{amount(item.total_price)}</dd></div>
+                    <article key={index} className="rounded-2xl border border-line p-4">
+                      <h3 className="break-words font-semibold">{item.original_name || item.custom_name || item.food_name || '이름 없음'}</h3>
+                      <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
+                        <div><dt className="text-xs text-muted">수량</dt><dd className="text-ink">{amount(item.quantity, item.unit || '개')}</dd></div>
+                        <div><dt className="text-xs text-muted">단가</dt><dd className="text-ink">{amount(item.price)}</dd></div>
+                        <div><dt className="text-xs text-muted">금액</dt><dd className="font-semibold text-ink">{amount(item.total_price)}</dd></div>
                       </dl>
                       {data.source === 'snapshot' && (
-                        <p className="text-xs text-gray-500 mt-3">
+                        <p className="mt-3 text-xs text-muted">
                           영양 매칭: {item.food_name || '미등록'} · 칼로리 {amount(item.calories, ' kcal')}
                         </p>
                       )}
@@ -103,23 +104,23 @@ export default function ReceiptDetail({ receipt, onClose, onDeleted }) {
             </>
           )}
         </div>
-        <footer className="border-t border-orange-100 p-5 shrink-0">
-          {deleteError && <p role="alert" className="text-sm text-red-600 mb-3">{deleteError}</p>}
+        <footer className="shrink-0 border-t border-line p-5">
+          {deleteError && <p role="alert" className="mb-3 text-sm text-danger">{deleteError}</p>}
           {confirming ? (
             <div>
-              <p className="font-bold text-sm">이 분석 내역을 삭제할까요?</p>
-              <p className="text-xs text-gray-500 mt-1 mb-3">분석 결과는 복구할 수 없습니다. 식재료함에 저장된 식재료는 유지됩니다.</p>
-              <div className="flex gap-2 justify-end">
-                <button type="button" disabled={deleting} onClick={() => { setConfirming(false); setDeleteError(''); }} className="px-4 py-2 rounded-xl bg-gray-100 disabled:opacity-50">취소</button>
-                <button type="button" disabled={deleting} onClick={handleDelete} className="px-4 py-2 rounded-xl bg-red-500 text-white font-bold flex items-center gap-2 disabled:opacity-50">
+              <p className="text-sm font-semibold text-ink">이 분석 내역을 삭제할까요?</p>
+              <p className="mb-3 mt-1 text-xs text-muted">분석 결과는 복구할 수 없습니다. 식재료함에 저장된 식재료는 유지됩니다.</p>
+              <div className="flex justify-end gap-2">
+                <button type="button" disabled={deleting} onClick={() => { setConfirming(false); setDeleteError(''); }} className="btn btn-secondary">취소</button>
+                <button type="button" disabled={deleting} onClick={handleDelete} className="btn btn-danger">
                   {deleting && <Loader2 size={16} className="animate-spin" />}
                   {deleting ? '삭제 중…' : '삭제 확인'}
                 </button>
               </div>
             </div>
           ) : (
-            <button type="button" onClick={() => setConfirming(true)} className="flex items-center gap-2 text-red-600 font-bold text-sm px-3 py-2 rounded-xl hover:bg-red-50">
-              <Trash2 size={17} /> 분석 내역 삭제
+            <button type="button" onClick={() => setConfirming(true)} className="btn btn-ghost px-3 text-danger hover:bg-danger/5 hover:text-danger">
+              <Trash2 size={16} /> 분석 내역 삭제
             </button>
           )}
         </footer>

@@ -52,8 +52,28 @@ def read_root():
 
 
 # 게시판 요청/응답 모델
+FREE_BOARD = "자유게시판"  # 이 분류의 글은 레시피 정보(재료·비용·칼로리·조리 순서)를 저장하지 않는다.
+
+
+class RecipeIngredient(BaseModel):
+    """레시피 재료 한 줄 (재료명 + 분량)"""
+
+    name: str
+    amount: str = ""
+
+
+class RecipeDetail(BaseModel):
+    """레시피 글의 상세 정보. Post.recipe_detail(JSON) 컬럼에 저장한다."""
+
+    cook_time: int | None = None  # 조리 시간(분)
+    servings: int | None = None  # 몇 인분
+    ingredients: list[RecipeIngredient] = []
+    steps: list[str] = []  # 조리 순서
+    tools: list[str] = []  # 필요한 도구
+
+
 class PostCreate(BaseModel):
-    """게시글 작성(POST /posts) 요청 body 형태"""
+    """게시글 작성(POST /posts)·수정(PATCH /posts/{id}) 요청 body 형태"""
 
     category_name: str
     title: str
@@ -62,6 +82,7 @@ class PostCreate(BaseModel):
     calories: int | None = None  # 예상 칼로리(kcal)
     recipe_price: int | None = None
     image_url: str | None = None
+    recipe_detail: RecipeDetail | None = None
 
 
 class PostUpdate(PostCreate):
@@ -85,6 +106,7 @@ class PostListItem(BaseModel):
     calories: int | None = None  # 예상 칼로리(kcal)
     recipe_price: int | None
     image_url: str | None
+    recipe_detail: RecipeDetail | None = None
     is_hot: bool
     comment_count: int  # DB에 저장된 실제 댓글 개수
 
@@ -146,7 +168,7 @@ class RatingResponse(BaseModel):
 POST_SELECT = """
     SELECT p.post_id, p.user_id, c.name AS category_name, p.title, p.content,
            u.user_name AS author_name, p.created_at, p.view_count,
-           p.recipe_price, p.image_url, p.ingredients, p.calories,
+           p.recipe_price, p.image_url, p.ingredients, p.calories, p.recipe_detail,
            (SELECT COUNT(*) FROM Post_like l
             WHERE l.post_id = p.post_id) AS like_count,
            (SELECT COALESCE(AVG(r.star), 0) FROM Post_rating r
@@ -211,6 +233,89 @@ def _parse_ingredients(value) -> list[str] | None:
         return None
 
 
+def _parse_recipe_detail(value) -> dict | None:
+    """DB의 recipe_detail JSON 컬럼을 dict로 변환한다. 형식이 깨졌으면 없는 것으로 본다."""
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        return value
+    try:
+        parsed = json.loads(value)
+        return parsed if isinstance(parsed, dict) else None
+    except (ValueError, TypeError):
+        return None
+
+
+def _clean_post(payload: PostCreate) -> dict:
+    """작성·수정 요청을 검사하고 DB에 넣을 값으로 정리한다.
+
+    자유게시판 글은 재료·비용·칼로리·레시피 상세를 모두 비운다.
+    레시피 상세에 재료가 있으면 재료명만 뽑아 ingredients(식재료함 매칭용)에도 넣는다.
+    """
+    # 제목·본문·이미지·비용·칼로리·재료 태그 규칙은 _clean_post_payload와 같다.
+    title, content, ingredients = _clean_post_payload(payload)
+    image_url = (payload.image_url or "").strip() or None
+
+    cleaned = {
+        "title": title,
+        "content": content,
+        "image_url": image_url,
+        "recipe_price": None,
+        "calories": None,
+        "ingredients": None,
+        "recipe_detail": None,
+    }
+    if payload.category_name == FREE_BOARD:
+        return cleaned
+
+    cleaned["recipe_price"] = payload.recipe_price
+    cleaned["calories"] = payload.calories
+
+    names = ingredients or []
+    detail = payload.recipe_detail
+    if detail is not None:
+        if detail.cook_time is not None and not (0 <= detail.cook_time <= 1440):
+            raise HTTPException(status_code=400, detail="조리 시간은 0분에서 1440분 사이로 입력해 주세요.")
+        if detail.servings is not None and not (1 <= detail.servings <= 20):
+            raise HTTPException(status_code=400, detail="인분은 1에서 20 사이로 입력해 주세요.")
+        items = [
+            {"name": i.name.strip(), "amount": i.amount.strip()}
+            for i in detail.ingredients
+            if i.name and i.name.strip()
+        ]
+        if any(len(i["amount"]) > 20 for i in items):
+            raise HTTPException(status_code=400, detail="재료 분량은 20자 이하로 입력해 주세요.")
+        steps = [s.strip() for s in detail.steps if s and s.strip()]
+        if len(steps) > 30:
+            raise HTTPException(status_code=400, detail="조리 순서는 최대 30단계까지 넣을 수 있습니다.")
+        if any(len(s) > 500 for s in steps):
+            raise HTTPException(status_code=400, detail="조리 순서 한 단계는 500자 이하로 입력해 주세요.")
+        tools = [t.strip() for t in detail.tools if t and t.strip()]
+        if len(tools) > 15 or any(len(t) > 20 for t in tools):
+            raise HTTPException(status_code=400, detail="도구는 15개까지, 각 20자 이하로 입력해 주세요.")
+        if items:
+            names = [i["name"] for i in items]
+        cleaned["recipe_detail"] = {
+            "cook_time": detail.cook_time,
+            "servings": detail.servings,
+            "ingredients": items,
+            "steps": steps,
+            "tools": tools,
+        }
+
+    # 레시피 상세에서 뽑은 재료명도 재료 태그와 같은 제한(최대 30개, 각 20자)을 적용한다.
+    if len(names) > 30:
+        raise HTTPException(status_code=400, detail="재료는 최대 30개까지 넣을 수 있습니다.")
+    if any(len(i) > 20 for i in names):
+        raise HTTPException(status_code=400, detail="재료 이름은 20자 이하로 입력해 주세요.")
+    cleaned["ingredients"] = names or None
+    return cleaned
+
+
+def _json_or_none(value):
+    return json.dumps(value, ensure_ascii=False) if value else None
+
+
 def _to_list_item(post: dict) -> dict:
     """내부 저장 형태(dict) -> PostListItem 응답 형태로 변환"""
     return {
@@ -228,6 +333,7 @@ def _to_list_item(post: dict) -> dict:
         "calories": post.get("calories"),
         "recipe_price": post["recipe_price"],
         "image_url": post["image_url"],
+        "recipe_detail": _parse_recipe_detail(post.get("recipe_detail")),
         "is_hot": post["like_count"] >= HOT_THRESHOLD,
         "comment_count": post["comment_count"],
     }
@@ -377,7 +483,7 @@ def get_post(post_id: int, user=Depends(_optional_user)):
 # 게시글 작성
 @app.post("/posts", response_model=PostDetail, status_code=201)
 def create_post(payload: PostCreate, user=Depends(_login_user)):
-    title, content, ingredients = _clean_post_payload(payload)
+    cleaned = _clean_post(payload)
 
     conn = get_conn()
     cur = conn.cursor(dictionary=True)
@@ -389,19 +495,20 @@ def create_post(payload: PostCreate, user=Depends(_login_user)):
             raise HTTPException(status_code=400, detail="등록되지 않은 카테고리입니다.")
         cur.execute(
             """
-            INSERT INTO Post (user_id, category_id, title, content,
-                              recipe_price, image_url, ingredients, calories)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO Post (user_id, category_id, title, content, recipe_price,
+                              image_url, ingredients, calories, recipe_detail)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
             (
                 user.user_id,
                 category["category_id"],
-                title,
-                content,
-                payload.recipe_price,
-                payload.image_url,
-                json.dumps(ingredients, ensure_ascii=False) if ingredients else None,
-                payload.calories,
+                cleaned["title"],
+                cleaned["content"],
+                cleaned["recipe_price"],
+                cleaned["image_url"],
+                _json_or_none(cleaned["ingredients"]),
+                cleaned["calories"],
+                _json_or_none(cleaned["recipe_detail"]),
             ),
         )
         post = _find_post(cur.lastrowid, cur, user.user_id)
@@ -416,10 +523,10 @@ def create_post(payload: PostCreate, user=Depends(_login_user)):
         conn.close()
 
 
-# 게시글 수정
+# 게시글 수정 (작성자 본인만)
 @app.patch("/posts/{post_id}", response_model=PostDetail)
 def update_post(post_id: int, payload: PostUpdate, user=Depends(_login_user)):
-    title, content, ingredients = _clean_post_payload(payload)
+    cleaned = _clean_post(payload)
 
     conn = get_conn()
     cur = conn.cursor(dictionary=True)
@@ -432,25 +539,25 @@ def update_post(post_id: int, payload: PostUpdate, user=Depends(_login_user)):
         cur.execute(
             """
             UPDATE Post
-               SET category_id = %s, title = %s, content = %s,
-                   recipe_price = %s, image_url = %s, ingredients = %s, calories = %s
-             WHERE post_id = %s
+            SET category_id = %s, title = %s, content = %s, recipe_price = %s,
+                image_url = %s, ingredients = %s, calories = %s, recipe_detail = %s
+            WHERE post_id = %s
         """,
             (
                 category["category_id"],
-                title,
-                content,
-                payload.recipe_price,
-                payload.image_url,
-                json.dumps(ingredients, ensure_ascii=False) if ingredients else None,
-                payload.calories,
+                cleaned["title"],
+                cleaned["content"],
+                cleaned["recipe_price"],
+                cleaned["image_url"],
+                _json_or_none(cleaned["ingredients"]),
+                cleaned["calories"],
+                _json_or_none(cleaned["recipe_detail"]),
                 post_id,
             ),
         )
         # 수정으로 조회수가 늘지 않도록 _find_post만 사용한다.
         post = _find_post(post_id, cur, user.user_id)
-        comments = _get_comments(post_id, cur)
-        result = _to_detail(post, comments)
+        result = _to_detail(post, _get_comments(post_id, cur))
         conn.commit()
         return result
     except Exception:

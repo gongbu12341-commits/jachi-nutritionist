@@ -344,7 +344,7 @@ export async function getRecipesUnderBudget(maxPrice) {
     .filter((p) => p.recipe_price != null && p.recipe_price <= maxPrice);
 }
 
-export async function createPost({ category_name, title, content, ingredients, recipe_price, calories, image_url }) {
+export async function createPost({ category_name, title, content, ingredients, recipe_price, calories, image_url, recipe_detail }) {
   return requestBoard('/posts', {
     method: 'POST',
     headers: boardHeaders(),
@@ -354,11 +354,12 @@ export async function createPost({ category_name, title, content, ingredients, r
       recipe_price: recipe_price ?? null,
       calories: calories ?? null,
       image_url: image_url ?? null,
+      recipe_detail: recipe_detail ?? null,
     }),
   });
 }
 
-export async function updatePost(postId, { category_name, title, content, ingredients, recipe_price, calories, image_url }) {
+export async function updatePost(postId, { category_name, title, content, ingredients, recipe_price, calories, image_url, recipe_detail }) {
   return requestBoard(`/posts/${postId}`, {
     method: 'PATCH',
     headers: boardHeaders(),
@@ -368,6 +369,7 @@ export async function updatePost(postId, { category_name, title, content, ingred
       recipe_price: recipe_price ?? null,
       calories: calories ?? null,
       image_url: image_url ?? null,
+      recipe_detail: recipe_detail ?? null,
     }),
   });
 }

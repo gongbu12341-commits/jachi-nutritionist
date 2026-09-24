@@ -86,6 +86,7 @@ CREATE TABLE Post (
     image_url      VARCHAR(255)  NULL,                   -- URL은 45자로 부족할 수 있어 255로
     ingredients    JSON          NULL,                   -- 재료 태그 목록 (예: ["김치","참치","대파"])
     calories       INT           NULL,                   -- 예상 칼로리(kcal). 자유게시판 글은 보통 NULL
+    recipe_detail  JSON          NULL,                   -- 레시피 글의 조리 시간·인분·재료 분량·조리 순서·도구
     recipe_price   INT           NULL,                   -- 적정가 필터의 기준값 (예상 비용)
     view_count     INT           NOT NULL DEFAULT 0,
     created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,

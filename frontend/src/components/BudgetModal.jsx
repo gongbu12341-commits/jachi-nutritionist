@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Loader2, UtensilsCrossed, Wallet, X } from 'lucide-react';
 import { getRecipesUnderBudget } from '../api/api';
+
+const PRESETS = [3000, 5000, 10000, 20000];
 
 const BudgetModal = ({ onClose }) => {
   const [budget, setBudget] = useState(8000);
@@ -25,94 +27,103 @@ const BudgetModal = ({ onClose }) => {
     return () => clearTimeout(timer);
   }, [budget]);
 
+  const changeBudget = (value) => {
+    setBudget(value);
+    setIsLoading(true);
+  };
+
   const handleRecipeClick = (post) => {
     onClose();
     navigate(`/community/${post.post_id}`);
     window.scrollTo(0, 0);
   };
 
-  const handleModalClick = (e) => e.stopPropagation();
-
   return (
-    <div
-      className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex justify-center items-center p-4"
-      onClick={onClose}
-    >
+    <div className="overlay" onClick={onClose}>
       <div
-        className="bg-[#FFF9E7] w-full max-w-2xl rounded-[40px] p-8 shadow-2xl animate-in zoom-in duration-200"
-        onClick={handleModalClick}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="budget-title"
+        className="modal flex max-h-[90vh] max-w-xl flex-col"
+        onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-3xl font-black text-center text-[#5D4037] mb-8">[적정가 한도 설정]</h2>
-
-        <div className="mb-8 px-4">
-          <input
-            type="range" min="0" max="100000" step="1000"
-            value={budget}
-            onChange={(e) => {
-              setBudget(Number(e.target.value));
-              setIsLoading(true);
-            }}
-            className="w-full h-3 bg-gray-200 rounded-lg cursor-pointer accent-[#8D6E63]"
-          />
-          <div className="flex justify-between text-gray-800 font-bold mt-2 px-1 text-sm">
-            <span>0</span>
-            <span>100,000</span>
-          </div>
-        </div>
-
-        <div className="flex justify-center mb-10">
-          <div className="bg-white px-8 py-3 rounded-full shadow-[0_0_20px_rgba(251,192,45,0.4)] border border-orange-100">
-            <span className="text-xl font-bold text-gray-800">
-              내가 설정한 금액: <span className="text-[#A1887F] text-2xl ml-1">{budget.toLocaleString()}원</span>
-            </span>
-          </div>
-        </div>
-
-        <div className="mb-10">
-          <h3 className="font-bold text-gray-800 mb-4">이 한도 내에서 추천하는 메뉴들:</h3>
-
-          {isLoading ? (
-            <div className="min-h-[180px] bg-white rounded-2xl border border-orange-50 flex flex-col items-center justify-center text-gray-400">
-              <Loader2 size={28} className="animate-spin mb-2 text-orange-300" />
-              <p className="font-bold text-sm">레시피를 찾는 중...</p>
+        <header className="flex items-start justify-between gap-3 p-6 pb-0">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-peach text-ink"><Wallet size={20} /></span>
+            <div>
+              <h2 id="budget-title" className="text-lg font-bold">예산 레시피</h2>
+              <p className="text-sm text-muted">정한 금액 안에서 만들 수 있는 레시피를 찾아요.</p>
             </div>
-          ) : recommendations.length > 0 ? (
-            <div className="flex flex-col gap-3 max-h-[300px] overflow-y-auto pr-2 scrollbar-hide">
-              {recommendations.map((post) => (
-                <div
-                  key={post.post_id}
-                  onClick={() => handleRecipeClick(post)}
-                  className="bg-white p-3 rounded-2xl shadow-sm border border-orange-50 flex items-center gap-4 cursor-pointer hover:bg-orange-50 transition-all group"
-                >
-                  {/* 이미지가 없는 게시글은 제목 중심으로 표시한다. */}
-                  {post.image_url ? (
-                    <img src={post.image_url} alt={post.title} className="w-20 h-20 rounded-xl object-cover" />
-                  ) : (
-                    <div className="w-20 h-20 rounded-xl bg-gray-100 flex items-center justify-center text-[10px] text-gray-400 p-1 text-center">
-                      이미지 없음
-                    </div>
-                  )}
+          </div>
+          <button type="button" onClick={onClose} aria-label="닫기" className="icon-btn"><X size={20} /></button>
+        </header>
 
-                  <div className="flex flex-col justify-center flex-grow min-w-0">
-                    <p className="font-extrabold text-gray-800 text-sm truncate">{post.title}</p>
-                    <p className="text-xs text-gray-500 mt-1 line-clamp-1">{post.content}</p>
-                    {/* 💡 author → author_name, price → recipe_price */}
-                    <p className="text-[10px] text-orange-400 font-bold mt-1">by {post.author_name} | {post.recipe_price?.toLocaleString()}원</p>
-                  </div>
-                </div>
+        <div className="p-6">
+          <div className="rounded-2xl bg-cream/70 p-5">
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm text-muted">한 끼 예산</span>
+              <span className="text-2xl font-bold text-ink">{budget.toLocaleString()}<span className="ml-0.5 text-sm font-medium text-muted">원</span></span>
+            </div>
+            <input
+              type="range" min="0" max="100000" step="1000"
+              value={budget}
+              aria-label="예산 금액"
+              onChange={(e) => changeBudget(Number(e.target.value))}
+              className="mt-4 w-full accent-[#2E5A3E]"
+            />
+            <div className="mt-3 flex flex-wrap gap-2">
+              {PRESETS.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => changeBudget(value)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${budget === value ? 'bg-ink text-white' : 'bg-paper text-muted hover:text-ink'}`}
+                >
+                  {value.toLocaleString()}원
+                </button>
               ))}
             </div>
-          ) : (
-            <div className="min-h-[180px] bg-white rounded-2xl border border-orange-50 flex flex-col items-center justify-center text-gray-500">
-              <span className="text-3xl mb-2">🤔</span>
-              <p className="font-bold text-sm">해당 금액으로 만들 수 있는 레시피가 없어요.</p>
-            </div>
-          )}
+          </div>
         </div>
 
-        <div className="flex justify-center gap-4">
-          <button onClick={onClose} className="px-10 py-3 rounded-full font-bold text-white bg-gray-400 hover:bg-gray-500 transition-colors">취소</button>
-          <button onClick={onClose} className="px-10 py-3 rounded-full font-bold text-white bg-[#D67A3B] hover:bg-[#C06020] transition-colors shadow-md">설정 완료</button>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+          <p className="mb-3 text-sm font-semibold text-ink">
+            추천 메뉴 {!isLoading && <span className="font-normal text-muted">{recommendations.length}개</span>}
+          </p>
+          {isLoading ? (
+            <div className="flex min-h-[160px] flex-col items-center justify-center gap-2 text-muted">
+              <Loader2 size={24} className="animate-spin" />
+              <p className="text-sm">레시피를 찾는 중...</p>
+            </div>
+          ) : recommendations.length > 0 ? (
+            <ul className="space-y-2">
+              {recommendations.map((post) => (
+                <li key={post.post_id}>
+                  <button
+                    type="button"
+                    onClick={() => handleRecipeClick(post)}
+                    className="flex w-full items-center gap-4 rounded-2xl border border-line p-2.5 text-left transition-colors hover:bg-cream"
+                  >
+                    {/* 이미지가 없는 게시글은 아이콘 자리표시를 쓴다. */}
+                    {post.image_url ? (
+                      <img src={post.image_url} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
+                    ) : (
+                      <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-sage text-forest/60"><UtensilsCrossed size={20} /></span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-ink">{post.title}</p>
+                      <p className="mt-0.5 text-xs text-muted">by {post.author_name}</p>
+                    </div>
+                    <span className="shrink-0 pr-2 text-sm font-bold text-forest">{post.recipe_price?.toLocaleString()}원</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="flex min-h-[160px] items-center justify-center rounded-2xl border border-dashed border-line text-sm text-muted">
+              해당 금액으로 만들 수 있는 레시피가 없어요.
+            </p>
+          )}
         </div>
       </div>
     </div>

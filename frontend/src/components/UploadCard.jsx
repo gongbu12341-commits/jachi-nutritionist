@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileUp, Loader2, Camera } from 'lucide-react';
+import { Loader2, ReceiptText, Upload } from 'lucide-react';
 import OcrResult from './OcrResult';
 import NoticeModal from './NoticeModal';
 import { analyzeReceipt } from '../api/api';
@@ -7,6 +7,7 @@ import { useAuthGuard } from '../hooks/useAuthGuard';
 
 const UploadCard = ({ onSaveIngredients, onAnalyzed }) => {
   const [isUploading, setIsUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [ocrResult, setOcrResult] = useState(null); // ocr_id와 상품 목록을 함께 보관
   const [notice, setNotice] = useState(null);      // 💡 안내 모달 { title, message } (없으면 null)
   const requireLogin = useAuthGuard();
@@ -21,67 +22,81 @@ const UploadCard = ({ onSaveIngredients, onAnalyzed }) => {
 
   // 파일을 서버로 보내 OCR 분석 (POST /api/ocr/analyze)
   //    응답: { ocr_id, items: [...] } - OCR_record 생성 후 Inventory 후보 목록 반환
-  const handleFileChange = async (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setIsUploading(true);
-      try {
-        const result = await analyzeReceipt(file);
-        onAnalyzed?.();
-        // 💡 인식된 상품이 0건이면(영수증이 아니거나 글씨를 못 읽은 경우)
-        //    빈 모달을 띄우지 않고 안내 모달을 띄운다.
-        if (!result.items || result.items.length === 0) {
-          setNotice({
-            title: '인식된 상품이 없어요',
-            message: '영수증 사진이 맞는지, 글씨가 선명하게\n나오도록 다시 찍어서 올려주세요.',
-          });
-        } else {
-          setOcrResult(result);
-        }
-      } catch (err) {
+  const analyzeFile = async (file) => {
+    setIsUploading(true);
+    try {
+      const result = await analyzeReceipt(file);
+      onAnalyzed?.();
+      // 💡 인식된 상품이 0건이면(영수증이 아니거나 글씨를 못 읽은 경우)
+      //    빈 모달을 띄우지 않고 안내 모달을 띄운다.
+      if (!result.items || result.items.length === 0) {
         setNotice({
-          title: '영수증 분석에 실패했어요',
-          message: '잠시 후 다시 시도해주세요.\n문제가 계속되면 사진을 바꿔서 올려보세요.',
+          title: '인식된 상품이 없어요',
+          message: '영수증 사진이 맞는지, 글씨가 선명하게\n나오도록 다시 찍어서 올려주세요.',
         });
-        console.error(err);
-      } finally {
-        setIsUploading(false);
+      } else {
+        setOcrResult(result);
       }
+    } catch (err) {
+      setNotice({
+        title: '영수증 분석에 실패했어요',
+        message: '잠시 후 다시 시도해주세요.\n문제가 계속되면 사진을 바꿔서 올려보세요.',
+      });
+      console.error(err);
+    } finally {
+      setIsUploading(false);
     }
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) analyzeFile(file);
     e.target.value = '';
+  };
+
+  // 영수증 이미지를 카드 위로 끌어다 놓아도 분석한다.
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (isUploading || !requireLogin()) return;
+    const file = e.dataTransfer.files?.[0];
+    if (file?.type.startsWith('image/')) analyzeFile(file);
   };
 
   return (
     <>
-      <div className="bg-white p-5 md:p-6 rounded-[30px] shadow-sm border border-orange-100 flex flex-col sm:flex-row items-center justify-between gap-4">
-
-        <div className="flex items-center gap-4 text-center sm:text-left">
-          <div className="w-14 h-14 bg-[#FDF2F0] rounded-full flex items-center justify-center shrink-0 border border-orange-200">
-            <Camera className="text-orange-400" size={26} />
-          </div>
-          <div>
-            <h2 className="text-xl font-extrabold text-[#5D4037]">영수증 분석 (OCR)</h2>
-            <p className="text-xs md:text-sm text-gray-500 font-bold mt-1">사진을 올려 식재료와 영양소를 추출하세요</p>
-          </div>
+      <div
+        onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+        className={`card relative flex h-full flex-col justify-between gap-6 overflow-hidden p-6 transition-colors md:p-7 ${isDragging ? 'border-forest bg-sage/50' : ''}`}
+      >
+        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-lime/40" aria-hidden="true" />
+        <div className="relative">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-ink text-lime">
+            <ReceiptText size={22} />
+          </span>
+          <h2 className="mt-5 text-xl font-bold md:text-2xl">영수증으로 식재료 등록</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            마트 영수증 사진을 올리면 품목·가격·영양 정보를 읽어<br className="hidden sm:block" />
+            식재료함에 정리해 드려요.
+          </p>
         </div>
 
-        <div className="w-full sm:w-auto flex shrink-0">
+        <div className="relative flex flex-col gap-3 rounded-2xl border border-dashed border-line bg-cream/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-muted">JPG·PNG 이미지를 끌어다 놓거나 선택하세요</p>
           <label
             htmlFor="file-upload"
             onClick={handleLabelClick}
-            className={`w-full sm:w-auto px-6 py-3.5 rounded-2xl font-bold cursor-pointer transition-all shadow-md flex items-center justify-center gap-2
-              ${isUploading
-                ? 'bg-gray-300 text-gray-500 pointer-events-none'
-                : 'bg-[#A1887F] text-white hover:bg-[#8D6E63]'
-              }`}
+            className={`btn btn-green ${isUploading ? 'pointer-events-none opacity-60' : ''}`}
           >
             {isUploading ? (
-              <><Loader2 size={20} className="animate-spin" /> 분석 중...</>
+              <><Loader2 size={17} className="animate-spin" /> 분석 중...</>
             ) : (
-              <><FileUp size={20} /> 영수증 선택</>
+              <><Upload size={17} /> 영수증 선택</>
             )}
           </label>
-          <input id="file-upload" type="file" className="hidden" onChange={handleFileChange} accept="image/*" disabled={isUploading}/>
+          <input id="file-upload" type="file" className="hidden" onChange={handleFileChange} accept="image/*" disabled={isUploading} />
         </div>
       </div>
 

@@ -1,21 +1,28 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CalendarDays, ChevronRight, Flame, Loader2, LogIn, PieChart, ReceiptText } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, ChefHat, ChevronRight, Loader2, ReceiptText } from 'lucide-react';
 
-import { addInventoryItems, getInventoryList, getOcrHistory } from '../api/api';
-import PopularPosts from '../components/PopularPosts';
+import { addInventoryItems, getInventoryList, getOcrHistory, getPosts } from '../api/api';
+import Landing from '../components/Landing';
+import RecipeCard from '../components/RecipeCard';
+import { CardGridSkeleton } from '../components/PopularPosts';
 import UploadCard from '../components/UploadCard';
 import ReceiptDetail from '../components/ReceiptDetail';
 import { useNotice } from '../context/NoticeContext';
+import { recommendRecipes } from '../utils/recipeMatch';
 
-const Home = ({ user }) => {
+// 비로그인: 소개 랜딩 / 로그인: 개인 대시보드
+const Home = ({ user }) => (user ? <Dashboard user={user} /> : <Landing />);
+
+const Dashboard = ({ user }) => {
   const navigate = useNavigate();
   const { notify } = useNotice();
   const [ingredients, setIngredients] = useState([]);
+  const [posts, setPosts] = useState([]);
   const [selectedReceipt, setSelectedReceipt] = useState(null);
   const [receiptHistory, setReceiptHistory] = useState([]);
-  const [isLoading, setIsLoading] = useState(Boolean(user));
-  const [isHistoryLoading, setIsHistoryLoading] = useState(Boolean(user));
+  const [isLoading, setIsLoading] = useState(true);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(true);
 
   const loadInventory = async () => {
     const data = await getInventoryList();
@@ -23,7 +30,6 @@ const Home = ({ user }) => {
   };
 
   const loadReceiptHistory = async () => {
-    if (!user) return;
     setIsHistoryLoading(true);
     try {
       const data = await getOcrHistory();
@@ -37,18 +43,20 @@ const Home = ({ user }) => {
 
   useEffect(() => {
     let cancelled = false;
-    if (!user) return undefined;
 
     const load = async () => {
-      const [inventoryResult, historyResult] = await Promise.allSettled([
-          getInventoryList(),
-          getOcrHistory(),
+      const [inventoryResult, historyResult, postsResult] = await Promise.allSettled([
+        getInventoryList(),
+        getOcrHistory(),
+        getPosts(),
       ]);
       if (cancelled) return;
       if (inventoryResult.status === 'fulfilled') setIngredients(inventoryResult.value.items);
       else console.error('식재료 목록 로딩 실패:', inventoryResult.reason);
       if (historyResult.status === 'fulfilled') setReceiptHistory(historyResult.value.items);
       else console.error('영수증 분석 내역 로딩 실패:', historyResult.reason);
+      if (postsResult.status === 'fulfilled') setPosts(postsResult.value);
+      else console.error('게시글 로딩 실패:', postsResult.reason);
       setIsLoading(false);
       setIsHistoryLoading(false);
     };
@@ -88,114 +96,129 @@ const Home = ({ user }) => {
       protein: sum.protein + (Number(item.protein) || 0),
       fat: sum.fat + (Number(item.fat) || 0),
       carbs: sum.carbs + (Number(item.carbs) || 0),
+      price: sum.price + (Number(item.total_price ?? item.price) || 0),
     }),
-    { calories: 0, protein: 0, fat: 0, carbs: 0 },
+    { calories: 0, protein: 0, fat: 0, carbs: 0, price: 0 },
   );
 
+  const recommendations = useMemo(() => recommendRecipes(posts, ingredients, 4), [posts, ingredients]);
+  const popular = useMemo(
+    () => [...posts].sort((a, b) => b.like_count - a.like_count || b.avg_star - a.avg_star).slice(0, 5),
+    [posts],
+  );
+
+  const today = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
+
   return (
-    <div className="w-full max-w-[1180px] mx-auto p-4 md:p-10 flex flex-col gap-8 animate-in fade-in duration-500">
+    <div className="mx-auto flex max-w-6xl animate-fade-up flex-col gap-10 px-5 pb-8 pt-10 sm:px-8">
       {selectedReceipt && <ReceiptDetail key={selectedReceipt.ocr_id} receipt={selectedReceipt} onDeleted={(id) => {
         setReceiptHistory((current) => current.filter((entry) => entry.ocr_id !== id));
         setSelectedReceipt(null);
         loadReceiptHistory();
       }} onClose={() => setSelectedReceipt(null)} />}
-      <section className="grid lg:grid-cols-[0.9fr_1.1fr] gap-6">
-        <div className="flex flex-col gap-6">
-          <UploadCard onSaveIngredients={handleSaveIngredients} onAnalyzed={loadReceiptHistory} />
-          <ReceiptHistory
-            user={user}
-            items={receiptHistory}
-            onOpen={setSelectedReceipt}
-            isLoading={isHistoryLoading}
-            navigate={navigate}
-          />
-        </div>
 
-        <div className="bg-white p-7 md:p-9 rounded-[36px] shadow-sm border border-orange-100 min-h-[260px]">
-          <div className="flex items-center justify-between gap-4 mb-7">
-            <h2 className="text-2xl font-extrabold text-[#5D4037] flex items-center gap-2">
-              <PieChart className="text-orange-400" size={27} /> 누적 영양소 분석
-            </h2>
-            {user && (
-              <button
-                type="button"
-                onClick={() => navigate('/inventory')}
-                className="text-sm font-black text-orange-600 hover:text-orange-700"
-              >
-                식재료함 보기 →
-              </button>
-            )}
-          </div>
-
-          {!user ? (
-            <LoginPrompt navigate={navigate} />
-          ) : isLoading ? (
-            <div className="h-36 flex items-center justify-center text-orange-300">
-              <Loader2 className="animate-spin" size={30} />
-            </div>
-          ) : ingredients.length === 0 ? (
-            <div className="h-36 flex flex-col items-center justify-center text-gray-400 gap-2">
-              <PieChart size={38} className="text-gray-200" />
-              <p className="font-bold text-sm">영수증을 등록하면 영양소가 분석됩니다.</p>
-            </div>
-          ) : (
-            <div className="space-y-5">
-              <div className="bg-orange-50 p-5 rounded-3xl flex justify-between items-center border border-orange-100">
-                <span className="flex items-center gap-2 text-[#5D4037] font-black">
-                  <Flame className="text-orange-500" /> 총 칼로리
-                </span>
-                <strong className="text-3xl text-orange-600">{Math.round(totals.calories).toLocaleString()} kcal</strong>
-              </div>
-              <div className="grid grid-cols-3 gap-3 text-center">
-                <Nutrient label="단백질" value={totals.protein} color="blue" />
-                <Nutrient label="지방" value={totals.fat} color="red" />
-                <Nutrient label="탄수화물" value={totals.carbs} color="yellow" />
-              </div>
-            </div>
-          )}
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-sm font-medium text-muted">{today}</p>
+          <h1 className="mt-1 text-3xl font-bold sm:text-4xl">{user.user_name}님, 오늘은 뭐 해먹을까요?</h1>
         </div>
+        <Link to="/inventory" className="btn btn-secondary self-start sm:self-auto">내 식재료함 <ArrowRight size={16} /></Link>
+      </header>
+
+      <section className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
+        <UploadCard onSaveIngredients={handleSaveIngredients} onAnalyzed={loadReceiptHistory} />
+        <PantrySummary isLoading={isLoading} count={ingredients.length} totals={totals} />
       </section>
 
-      <section className="bg-[#FFEBB7] p-6 md:p-10 rounded-[40px] shadow-sm border border-orange-100">
-        <div className="flex justify-between items-end mb-7 px-2">
-          <h2 className="text-2xl md:text-4xl font-black text-[#5D4037]">인기 게시판 🔥</h2>
-          <button
-            type="button"
-            onClick={() => navigate('/community')}
-            className="flex items-center gap-1 font-bold text-orange-600 hover:text-orange-700"
-          >
-            더보기 <ChevronRight size={18} strokeWidth={3} />
-          </button>
+      <section>
+        <div className="mb-5 flex items-end justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-bold">내 재료로 만들 수 있는 레시피</h2>
+            <p className="mt-1 text-sm text-muted">식재료함과 레시피 재료를 비교해 겹치는 게 많은 순서로 골랐어요.</p>
+          </div>
+          <Link to="/community?mine=1" className="btn btn-ghost hidden shrink-0 sm:inline-flex">더 찾아보기 <ChevronRight size={16} /></Link>
         </div>
-        <PopularPosts />
+        {isLoading ? (
+          <CardGridSkeleton count={4} />
+        ) : recommendations.length > 0 ? (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {recommendations.map(({ post, match }) => <RecipeCard key={post.post_id} post={post} match={match} />)}
+          </div>
+        ) : (
+          <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-forest"><ChefHat size={22} /></span>
+            <p className="font-semibold text-ink">{ingredients.length ? '겹치는 재료가 있는 레시피가 아직 없어요' : '식재료함이 비어 있어요'}</p>
+            <p className="text-sm text-muted">
+              {ingredients.length ? '커뮤니티에서 다른 레시피를 둘러보거나 직접 공유해 보세요.' : '영수증을 올리면 가진 재료로 만들 수 있는 레시피를 추천해 드려요.'}
+            </p>
+          </div>
+        )}
+      </section>
+
+      <section className="grid gap-5 lg:grid-cols-[1fr_1.15fr]">
+        <ReceiptHistory items={receiptHistory} onOpen={setSelectedReceipt} isLoading={isHistoryLoading} />
+        <PopularList posts={popular} isLoading={isLoading} />
       </section>
     </div>
   );
 };
 
-const nutrientColors = {
-  blue: 'bg-blue-50 text-blue-700',
-  red: 'bg-red-50 text-red-700',
-  yellow: 'bg-yellow-50 text-yellow-700',
+const PantrySummary = ({ isLoading, count, totals }) => {
+  const macroTotal = totals.protein + totals.fat + totals.carbs;
+  const macros = [
+    { label: '탄수화물', value: totals.carbs, color: 'bg-lime' },
+    { label: '단백질', value: totals.protein, color: 'bg-forest' },
+    { label: '지방', value: totals.fat, color: 'bg-peach' },
+  ];
+
+  return (
+    <div className="card flex flex-col p-6 md:p-7">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-bold">식재료함 한눈에 보기</h2>
+        <Link to="/inventory" className="text-sm font-medium text-muted hover:text-ink">전체 <ChevronRight size={14} className="inline" /></Link>
+      </div>
+      {isLoading ? (
+        <div className="flex flex-1 items-center justify-center py-12 text-muted"><Loader2 className="animate-spin" /></div>
+      ) : (
+        <>
+          <dl className="mt-5 grid grid-cols-3 gap-3">
+            <Stat label="보유 식재료" value={count} unit="종" />
+            <Stat label="총 구매금액" value={Math.round(totals.price).toLocaleString()} unit="원" />
+            <Stat label="누적 칼로리" value={Math.round(totals.calories).toLocaleString()} unit="kcal" />
+          </dl>
+          <div className="mt-6">
+            <p className="text-[13px] font-semibold text-muted">영양소 비율</p>
+            {macroTotal > 0 ? (
+              <>
+                <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-cream-deep">
+                  {macros.map((m) => <span key={m.label} className={m.color} style={{ width: `${(m.value / macroTotal) * 100}%` }} />)}
+                </div>
+                <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                  {macros.map((m) => (
+                    <li key={m.label} className="flex items-center gap-1.5">
+                      <span className={`h-2.5 w-2.5 rounded-full ${m.color}`} />
+                      <span className="text-muted">{m.label}</span>
+                      <b className="font-semibold text-ink">{Math.round(m.value)}g</b>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-muted">영수증을 등록하면 영양소가 분석됩니다.</p>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
 };
 
-const Nutrient = ({ label, value, color }) => (
-  <div className={`p-4 rounded-2xl ${nutrientColors[color]}`}>
-    <p className="text-xs font-bold opacity-70 mb-1">{label}</p>
-    <p className="text-xl font-black">{Math.round(value)}g</p>
-  </div>
-);
-
-const LoginPrompt = ({ navigate }) => (
-  <div className="h-36 flex flex-col items-center justify-center text-gray-400 gap-3">
-    <p className="font-bold text-sm">로그인하면 영양 분석을 확인할 수 있어요.</p>
-    <button
-      type="button"
-      onClick={() => navigate('/login')}
-      className="flex items-center gap-1.5 text-sm font-bold text-orange-500"
-    >
-      <LogIn size={16} /> 로그인하러 가기
-    </button>
+const Stat = ({ label, value, unit }) => (
+  <div className="rounded-2xl bg-cream/70 px-3 py-3.5">
+    <dt className="text-xs text-muted">{label}</dt>
+    <dd className="mt-1 truncate text-lg font-bold text-ink">
+      {value}<span className="ml-0.5 text-xs font-medium text-muted">{unit}</span>
+    </dd>
   </div>
 );
 
@@ -210,52 +233,69 @@ const formatReceiptDate = (value) => {
   }).format(date);
 };
 
-const ReceiptHistory = ({ user, items, isLoading, navigate, onOpen }) => (
-  <section className="bg-white p-5 md:p-6 rounded-[30px] shadow-sm border border-orange-100 min-h-[230px]">
-    <div className="flex items-center justify-between mb-4">
-      <h2 className="text-xl font-extrabold text-[#5D4037] flex items-center gap-2">
-        <ReceiptText className="text-orange-400" size={23} /> 영수증 분석 내역
-      </h2>
-      {user && items.length > 0 && (
-        <span className="text-xs font-bold text-gray-400">최근 {items.length}건</span>
-      )}
+const ReceiptHistory = ({ items, isLoading, onOpen }) => (
+  <section className="card p-6">
+    <div className="mb-4 flex items-center justify-between">
+      <h2 className="text-lg font-bold">영수증 분석 내역</h2>
+      {items.length > 0 && <span className="text-xs text-muted">최근 {items.length}건</span>}
     </div>
 
-    {!user ? (
-      <LoginPrompt navigate={navigate} />
-    ) : isLoading ? (
-      <div className="h-32 flex items-center justify-center text-orange-300">
-        <Loader2 className="animate-spin" size={28} />
-      </div>
+    {isLoading ? (
+      <div className="flex h-40 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div>
     ) : items.length === 0 ? (
-      <div className="h-32 flex flex-col items-center justify-center text-gray-400 gap-2">
-        <ReceiptText size={35} className="text-gray-200" />
-        <p className="font-bold text-sm">아직 분석한 영수증이 없어요.</p>
+      <div className="flex h-40 flex-col items-center justify-center gap-2 text-muted">
+        <ReceiptText size={30} className="text-line" />
+        <p className="text-sm">아직 분석한 영수증이 없어요.</p>
       </div>
     ) : (
-      <div className="h-[158px] space-y-2 overflow-y-auto overscroll-contain pr-2">
+      <ul className="max-h-[276px] space-y-1 overflow-y-auto overscroll-contain pr-1">
         {items.map((item) => (
-          <button type="button" onClick={() => onOpen(item)} aria-label={`${item.store_name || '마트'} 영수증 상세 보기`} key={item.ocr_id} className="w-full text-left hover:bg-orange-100 focus-visible:ring-2 focus-visible:ring-orange-400 outline-none flex items-center gap-3 rounded-2xl border border-orange-100 bg-orange-50/50 px-4 py-3">
-            <div className="h-10 w-10 shrink-0 rounded-xl bg-white text-orange-500 shadow-sm flex items-center justify-center">
-              <ReceiptText size={20} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-black text-sm text-[#5D4037] truncate" title={item.store_name}>
-                {item.store_name || '마트'} 영수증
-              </p>
-              <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-gray-400">
-                <CalendarDays size={12} /> {formatReceiptDate(item.created_at)}
-              </p>
-            </div>
-            <div className="shrink-0 text-right">
-              <p className="text-sm font-black text-orange-600">{Number(item.total_price).toLocaleString()}원</p>
-              <p className="text-[11px] font-bold text-gray-400">
-                {item.item_count}개 인식 · {item.saved_item_count > 0 ? `${item.saved_item_count}개 저장` : '저장 전'}
-              </p>
-            </div>
-          </button>
+          <li key={item.ocr_id}>
+            <button type="button" onClick={() => onOpen(item)} aria-label={`${item.store_name || '마트'} 영수증 상세 보기`} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left outline-none transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-forest/30">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-peach-soft text-terra"><ReceiptText size={18} /></span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-ink" title={item.store_name}>{item.store_name || '마트'} 영수증</p>
+                <p className="mt-0.5 text-xs text-muted">{formatReceiptDate(item.created_at)}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-sm font-bold text-ink">{Number(item.total_price).toLocaleString()}원</p>
+                <p className="text-[11px] text-muted">
+                  {item.item_count}개 인식 · {item.saved_item_count > 0 ? `${item.saved_item_count}개 저장` : '저장 전'}
+                </p>
+              </div>
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
+    )}
+  </section>
+);
+
+const PopularList = ({ posts, isLoading }) => (
+  <section className="card p-6">
+    <div className="mb-4 flex items-center justify-between">
+      <h2 className="text-lg font-bold">커뮤니티 인기글</h2>
+      <Link to="/community" className="text-sm font-medium text-muted hover:text-ink">더보기 <ChevronRight size={14} className="inline" /></Link>
+    </div>
+    {isLoading ? (
+      <div className="flex h-40 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div>
+    ) : posts.length === 0 ? (
+      <p className="py-14 text-center text-sm text-muted">아직 게시글이 없어요.</p>
+    ) : (
+      <ol className="divide-y divide-line">
+        {posts.map((post, index) => (
+          <li key={post.post_id}>
+            <Link to={`/community/${post.post_id}`} className="group flex items-center gap-4 py-3">
+              <span className={`w-5 text-center text-lg font-bold ${index < 3 ? 'text-forest' : 'text-muted/50'}`}>{index + 1}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium text-ink group-hover:text-forest">{post.title}</p>
+                <p className="text-xs text-muted">{post.category_name} · {post.author_name}</p>
+              </div>
+              <span className="shrink-0 text-xs text-muted">좋아요 {post.like_count}</span>
+            </Link>
+          </li>
+        ))}
+      </ol>
     )}
   </section>
 );

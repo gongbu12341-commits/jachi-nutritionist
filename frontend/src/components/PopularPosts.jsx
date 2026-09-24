@@ -1,18 +1,16 @@
 import { useState, useEffect } from 'react';
-import { MessageCircle, Star, ThumbsUp, Loader2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { getPopularPosts } from '../api/api';
+import RecipeCard from './RecipeCard';
 
-const PopularPosts = () => {
-  const navigate = useNavigate();
+// 추천 수와 별점 순으로 정렬한 상위 게시글을 카드 그리드로 보여준다.
+const PopularPosts = ({ limit = 4 }) => {
   const [posts, setPosts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // 전체 목록을 추천 수와 별점 순으로 정렬해 상위 5개를 표시한다.
   useEffect(() => {
     const loadPopular = async () => {
       try {
-        const data = await getPopularPosts(5);
+        const data = await getPopularPosts(limit);
         setPosts(data);
       } catch (err) {
         console.error('인기글 로딩 실패:', err);
@@ -21,76 +19,33 @@ const PopularPosts = () => {
       }
     };
     loadPopular();
-  }, []);
+  }, [limit]);
 
-  const handlePostClick = (postId) => {
-    navigate(`/community/${postId}`);
-    window.scrollTo(0, 0);
-  };
+  if (isLoading) return <CardGridSkeleton count={limit} />;
 
-  if (isLoading) {
-    return (
-      <div className="py-16 flex flex-col items-center text-[#A1887F]">
-        <Loader2 size={32} className="animate-spin mb-3" />
-        <p className="font-bold text-sm">인기 게시글을 불러오는 중...</p>
-      </div>
-    );
+  if (posts.length === 0) {
+    return <p className="card py-14 text-center text-sm text-muted">아직 게시글이 없어요. 첫 레시피를 공유해 보세요!</p>;
   }
 
   return (
-    <div className="w-full">
-      {/* 헤더 부분 */}
-      <div className="flex justify-end gap-8 mb-4 px-6 text-[#A1887F] font-bold">
-        <div className="flex items-center gap-1"><MessageCircle size={18}/> 댓글</div>
-        <div className="flex items-center gap-1"><Star size={18}/> 리뷰</div>
-        <div className="flex items-center gap-1"><ThumbsUp size={18}/> 추천</div>
-      </div>
-
-      {/* 게시물 목록 렌더링 부분 */}
-      <div className="flex flex-col gap-3">
-        {posts.map((post, index) => (
-          <div
-            key={post.post_id}
-            onClick={() => handlePostClick(post.post_id)}
-            className="group flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-orange-50 gap-4 cursor-pointer hover:bg-[#FFF9E7] hover:border-orange-200 hover:shadow-md transition-all duration-200"
-          >
-            {/* 왼쪽: 순위와 제목 */}
-            <div className="flex items-center gap-4 flex-1 min-w-0">
-               <span className={`text-xl font-black w-6 shrink-0 text-center ${index < 3 ? 'text-orange-500' : 'text-orange-300'}`}>
-                {index + 1}
-              </span>
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-gray-400 font-bold text-xs shrink-0">[{post.category_name}]</span>
-                <span className="text-gray-800 font-semibold text-base truncate group-hover:text-orange-600 transition-colors">
-                  {post.title}
-                </span>
-              </div>
-            </div>
-
-            {/* 오른쪽: 아이콘들 (comments 배열 → comment_count, rating → avg_star, likes → like_count) */}
-            <div className="flex items-center gap-4 text-gray-500 text-sm shrink-0 font-medium">
-              <div className="flex items-center gap-1"><MessageCircle size={16} /> {post.comment_count}</div>
-              <div className="flex items-center gap-1"><Star size={16} className="text-orange-400 fill-orange-400" /> {post.avg_star}</div>
-              <div className="flex items-center gap-1"><ThumbsUp size={16} /> {post.like_count}</div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* 전체 보기 버튼 */}
-      <div className="mt-8 flex justify-center">
-        <button
-          onClick={() => {
-            navigate('/community');
-            window.scrollTo(0, 0);
-          }}
-          className="text-[#A1887F] font-bold text-sm hover:text-[#5D4037] underline underline-offset-4 decoration-2 transition-colors"
-        >
-          전체 게시글 보러 가기
-        </button>
-      </div>
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {posts.map((post) => <RecipeCard key={post.post_id} post={post} />)}
     </div>
   );
 };
+
+export const CardGridSkeleton = ({ count = 4 }) => (
+  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4" role="status" aria-label="불러오는 중">
+    {Array.from({ length: count }, (_, i) => (
+      <div key={i} className="card overflow-hidden p-0">
+        <div className="aspect-[4/3] animate-pulse bg-cream-deep" />
+        <div className="space-y-2 p-4">
+          <div className="h-4 w-3/4 animate-pulse rounded bg-cream-deep" />
+          <div className="h-3 w-1/3 animate-pulse rounded bg-cream-deep" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
 
 export default PopularPosts;

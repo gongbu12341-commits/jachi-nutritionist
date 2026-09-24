@@ -13,14 +13,14 @@ export const FOOD_CATEGORIES = [
 ];
 
 export const CATEGORY_STYLE = {
-  vegetable: { label: '채소', shell: 'from-emerald-50 to-lime-100', icon: 'text-emerald-600', ring: 'border-emerald-200' },
-  fruit: { label: '과일', shell: 'from-rose-50 to-orange-100', icon: 'text-rose-500', ring: 'border-rose-200' },
-  meat: { label: '육류', shell: 'from-red-50 to-amber-100', icon: 'text-red-600', ring: 'border-red-200' },
-  seafood: { label: '해산물', shell: 'from-cyan-50 to-sky-100', icon: 'text-cyan-600', ring: 'border-cyan-200' },
-  dairy: { label: '유제품·달걀', shell: 'from-sky-50 to-blue-100', icon: 'text-sky-600', ring: 'border-sky-200' },
-  grain: { label: '곡류', shell: 'from-orange-50 to-yellow-100', icon: 'text-orange-600', ring: 'border-orange-200' },
-  drink: { label: '음료', shell: 'from-blue-50 to-indigo-100', icon: 'text-blue-600', ring: 'border-blue-200' },
-  other: { label: '기타', shell: 'from-stone-50 to-orange-50', icon: 'text-stone-500', ring: 'border-stone-200' },
+  vegetable: { label: '채소', tile: 'bg-sage', icon: 'text-forest' },
+  fruit: { label: '과일', tile: 'bg-rose-50', icon: 'text-rose-500' },
+  meat: { label: '육류', tile: 'bg-peach-soft', icon: 'text-terra' },
+  seafood: { label: '해산물', tile: 'bg-sky-50', icon: 'text-sky-600' },
+  dairy: { label: '유제품·달걀', tile: 'bg-amber-50', icon: 'text-amber-600' },
+  grain: { label: '곡류', tile: 'bg-[#F3EBDB]', icon: 'text-[#95662B]' },
+  drink: { label: '음료', tile: 'bg-indigo-50', icon: 'text-indigo-500' },
+  other: { label: '기타', tile: 'bg-cream-deep', icon: 'text-muted' },
 };
 
 const CATEGORY_KEYWORDS = [

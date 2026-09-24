@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { UserPlus, Loader2, Eye, EyeOff } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { signup } from '../api/api';
 import { useNotice } from '../context/NoticeContext';
+import AuthLayout, { PasswordInput, TextField } from '../components/AuthLayout';
 
 const Signup = () => {
   const navigate = useNavigate();
@@ -13,8 +14,6 @@ const Signup = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -46,85 +45,28 @@ const Signup = () => {
     }
   };
 
+  const mismatch = passwordConfirm !== '' && password !== passwordConfirm;
+
   return (
-    <div className="min-h-screen bg-[#FFF9E7] flex flex-col justify-center items-center p-4">
-      <div className="bg-white p-8 md:p-12 rounded-[40px] shadow-sm border border-orange-100 w-full max-w-md flex flex-col items-center animate-in fade-in zoom-in duration-500">
-
-        <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mb-4">
-          <UserPlus className="text-orange-500" size={32} />
-        </div>
-        <h1 className="text-3xl font-black text-[#5D4037] mb-8 font-sans">회원가입</h1>
-
-        <form onSubmit={handleSubmit} className="w-full flex flex-col gap-4">
-          <input
-            type="email"
-            placeholder="이메일 (로그인에 사용됩니다)"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-5 py-4 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-          />
-          <input
-            type="text"
-            placeholder="닉네임 (예: 요리왕자취생)"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full px-5 py-4 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-          />
-          <div className="relative w-full">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              placeholder="비밀번호"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-5 py-4 pr-12 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-orange-500 transition-colors"
-              aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
-            >
-              {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-            </button>
-          </div>
-          <div className="relative w-full">
-            <input
-              type={showPasswordConfirm ? 'text' : 'password'}
-              placeholder="비밀번호 확인"
-              value={passwordConfirm}
-              onChange={(e) => setPasswordConfirm(e.target.value)}
-              className="w-full px-5 py-4 pr-12 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPasswordConfirm((v) => !v)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-orange-500 transition-colors"
-              aria-label={showPasswordConfirm ? '비밀번호 숨기기' : '비밀번호 보기'}
-            >
-              {showPasswordConfirm ? <EyeOff size={20} /> : <Eye size={20} />}
-            </button>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full bg-[#F5A623] hover:bg-[#E09612] disabled:bg-gray-300 text-white font-black py-4 rounded-2xl mt-4 transition-colors shadow-md text-lg flex items-center justify-center gap-2"
-          >
-            {isLoading ? (<><Loader2 size={20} className="animate-spin" /> 가입 중...</>) : '가입하기'}
-          </button>
-        </form>
-
-        <div className="mt-6">
-          <button
-            onClick={() => navigate('/login')}
-            className="text-sm font-bold text-gray-400 hover:text-orange-500 transition-colors"
-          >
-            이미 계정이 있으신가요? 로그인하기
-          </button>
+    <AuthLayout
+      title="자취영양사 시작하기"
+      subtitle="1분이면 가입하고 첫 영수증을 올릴 수 있어요."
+      footer={<>이미 계정이 있으신가요? <Link to="/login" className="font-semibold text-forest hover:underline">로그인</Link></>}
+    >
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <TextField id="signup-email" label="이메일 (로그인에 사용됩니다)" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <TextField id="signup-name" label="닉네임" type="text" autoComplete="nickname" placeholder="예: 요리왕자취생" value={name} onChange={(e) => setName(e.target.value)} />
+        <PasswordInput id="signup-password" label="비밀번호" autoComplete="new-password" placeholder="비밀번호" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <div>
+          <PasswordInput id="signup-password-confirm" label="비밀번호 확인" autoComplete="new-password" placeholder="비밀번호를 한 번 더 입력" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} />
+          {mismatch && <p className="mt-1.5 text-xs text-danger">비밀번호가 일치하지 않아요.</p>}
         </div>
 
-      </div>
-    </div>
+        <button type="submit" disabled={isLoading} className="btn btn-lg btn-primary mt-2 w-full rounded-2xl">
+          {isLoading ? (<><Loader2 size={18} className="animate-spin" /> 가입 중...</>) : '가입하기'}
+        </button>
+      </form>
+    </AuthLayout>
   );
 };
 

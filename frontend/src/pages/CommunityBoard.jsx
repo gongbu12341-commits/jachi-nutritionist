@@ -1,59 +1,96 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  Link,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
+import {
+  ArrowRight,
+  PenLine,
   Search,
-  Edit3,
-  MessageCircle,
-  ThumbsUp,
-  Flame,
-  Loader2,
+  SlidersHorizontal,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 
-import { getPosts, createPost } from '../api/api';
+import {
+  getPosts,
+  getCurrentUser,
+  getInventoryList,
+} from '../api/api';
 import { useAuthGuard } from '../hooks/useAuthGuard';
-import WritePostModal from '../components/WritePostModal';
+import RecipeCard from '../components/RecipeCard';
+import { CardGridSkeleton } from '../components/PopularPosts';
+import {
+  POST_CATEGORIES,
+  getPostCategoryStyle,
+} from '../utils/postCategories';
+import {
+  buildPantryNames,
+  matchRecipe,
+} from '../utils/recipeMatch';
 
-const formatPostDate = (value) => {
-  if (!value) return '—';
+const TABS = ['전체', ...POST_CATEGORIES];
 
-  const date = new Date(value.replace(' ', 'T'));
+const SORTS = [
+  { key: 'latest', label: '최신순' },
+  { key: 'popular', label: '좋아요순' },
+  { key: 'rating', label: '별점순' },
+  {
+    key: 'match',
+    label: '보유 재료순',
+    needsPantry: true,
+  },
+];
 
-  if (Number.isNaN(date.getTime())) return '—';
-
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  return `${date.getFullYear()}.${month}.${day}`;
-};
+const BUDGETS = [
+  { value: 0, label: '제한 없음' },
+  { value: 3000, label: '3,000원 이하' },
+  { value: 5000, label: '5,000원 이하' },
+  { value: 10000, label: '10,000원 이하' },
+  { value: 20000, label: '20,000원 이하' },
+];
 
 const CommunityBoard = () => {
-  const navigate = useNavigate();
   const requireLogin = useAuthGuard();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const isLoggedIn = Boolean(getCurrentUser());
 
   const [activeTab, setActiveTab] = useState('전체');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [posts, setPosts] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [showWriteModal, setShowWriteModal] = useState(false);
+  const [sort, setSort] = useState(
+    searchParams.get('mine') ? 'match' : 'latest',
+  );
 
-  const tabs = [
-    '전체',
-    '비건식',
-    '다이어트',
-    '맛',
-    '가성비',
-    '자유게시판',
-  ];
+  const [maxBudget, setMaxBudget] = useState(0);
+
+  const [onlyMine, setOnlyMine] = useState(
+    Boolean(searchParams.get('mine')),
+  );
+
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [posts, setPosts] = useState([]);
+  const [pantry, setPantry] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   // 게시글 목록 불러오기
+  // 로그인 상태라면 식재료함도 함께 불러온다.
   useEffect(() => {
     const loadPosts = async () => {
       try {
         const data = await getPosts();
-        setPosts(Array.isArray(data) ? data : []);
+
+        setPosts(
+          Array.isArray(data) ? data : [],
+        );
       } catch (err) {
-        console.error('게시글 로딩 실패:', err);
+        console.error(
+          '게시글 로딩 실패:',
+          err,
+        );
+
         setPosts([]);
       } finally {
         setIsLoading(false);
@@ -61,363 +98,657 @@ const CommunityBoard = () => {
     };
 
     loadPosts();
-  }, []);
 
-  // 검색어 + 카테고리 필터
-  const normalizedQuery = searchQuery.trim().toLowerCase();
+    if (isLoggedIn) {
+      getInventoryList().then(
+        (data) => {
+          setPantry(
+            Array.isArray(data?.items)
+              ? data.items
+              : [],
+          );
+        },
+        (err) => {
+          console.error(
+            '식재료 목록 로딩 실패:',
+            err,
+          );
+        },
+      );
+    }
+  }, [isLoggedIn]);
 
-  const filteredPosts = posts.filter((post) => {
-    const categoryName = post.category_name ?? '';
-    const title = post.title ?? '';
-    const authorName = post.author_name ?? '';
+  const pantryNames = useMemo(
+    () => buildPantryNames(pantry),
+    [pantry],
+  );
 
-    const matchTab =
-      activeTab === '전체' || categoryName === activeTab;
+  const hasPantry =
+    pantryNames.length > 0;
 
-    const matchSearch =
-      !normalizedQuery ||
-      title.toLowerCase().includes(normalizedQuery) ||
-      authorName.toLowerCase().includes(normalizedQuery);
+  // 식재료함이 비어 있으면
+  // 보유 재료순 대신 최신순 사용
+  const effectiveSort =
+    sort === 'match' && !hasPantry
+      ? 'latest'
+      : sort;
 
-    return matchTab && matchSearch;
-  });
+  // 검색 / 카테고리 / 예산 / 재료 필터
+  const filteredPosts = useMemo(() => {
+    const normalizedQuery =
+      searchQuery.trim().toLowerCase();
 
-  const handlePostClick = (postId) => {
-    navigate(`/community/${postId}`);
-    window.scrollTo(0, 0);
+    return posts
+      .map((post) => {
+        const match =
+          hasPantry &&
+          post.ingredients?.length
+            ? matchRecipe(
+                post,
+                pantryNames,
+              )
+            : null;
+
+        return {
+          post,
+          match,
+        };
+      })
+      .filter(({ post, match }) => {
+        const title =
+          post.title ?? '';
+
+        const authorName =
+          post.author_name ?? '';
+
+        const ingredients =
+          Array.isArray(post.ingredients)
+            ? post.ingredients
+            : [];
+
+        const matchTab =
+          activeTab === '전체' ||
+          post.category_name ===
+            activeTab;
+
+        const matchSearch =
+          !normalizedQuery ||
+          title
+            .toLowerCase()
+            .includes(
+              normalizedQuery,
+            ) ||
+          authorName
+            .toLowerCase()
+            .includes(
+              normalizedQuery,
+            ) ||
+          ingredients.some((item) =>
+            String(item)
+              .toLowerCase()
+              .includes(
+                normalizedQuery,
+              ),
+          );
+
+        const matchBudget =
+          !maxBudget ||
+          (post.recipe_price != null &&
+            Number(
+              post.recipe_price,
+            ) <= maxBudget);
+
+        const matchMine =
+          !onlyMine ||
+          Boolean(
+            match &&
+              match.owned
+                ?.length > 0,
+          );
+
+        return (
+          matchTab &&
+          matchSearch &&
+          matchBudget &&
+          matchMine
+        );
+      })
+      .sort((a, b) => {
+        if (
+          effectiveSort ===
+          'popular'
+        ) {
+          return (
+            (b.post.like_count ??
+              0) -
+            (a.post.like_count ??
+              0)
+          );
+        }
+
+        if (
+          effectiveSort ===
+          'rating'
+        ) {
+          return (
+            (b.post.avg_star ??
+              0) -
+            (a.post.avg_star ??
+              0)
+          );
+        }
+
+        if (
+          effectiveSort ===
+          'match'
+        ) {
+          return (
+            (b.match?.ratio ??
+              0) -
+              (a.match?.ratio ??
+                0) ||
+            (b.match?.owned
+              ?.length ?? 0) -
+              (a.match?.owned
+                ?.length ?? 0)
+          );
+        }
+
+        const aDate =
+          a.post.created_at
+            ? new Date(
+                a.post.created_at.replace(
+                  ' ',
+                  'T',
+                ),
+              ).getTime()
+            : 0;
+
+        const bDate =
+          b.post.created_at
+            ? new Date(
+                b.post.created_at.replace(
+                  ' ',
+                  'T',
+                ),
+              ).getTime()
+            : 0;
+
+        return bDate - aDate;
+      });
+  }, [
+    posts,
+    activeTab,
+    searchQuery,
+    maxBudget,
+    onlyMine,
+    effectiveSort,
+    hasPantry,
+    pantryNames,
+  ]);
+
+  // 좋아요가 가장 많은 글
+  // 이미지가 있는 글 우선
+  const featured = useMemo(() => {
+    const ranked = [
+      ...posts,
+    ].sort(
+      (a, b) =>
+        (b.like_count ?? 0) -
+          (a.like_count ??
+            0) ||
+        (b.avg_star ?? 0) -
+          (a.avg_star ??
+            0),
+    );
+
+    return (
+      ranked.find(
+        (post) =>
+          post.image_url,
+      ) ??
+      ranked[0] ??
+      null
+    );
+  }, [posts]);
+
+  const openWrite = () => {
+    if (requireLogin()) {
+      navigate('/community/new');
+    }
   };
 
-  // 글 작성
-  const handleSavePost = async ({
-    category,
-    title,
-    content,
-    ingredients,
-    recipe_price,
-    calories,
-    image_url,
-  }) => {
-    const newPost = await createPost({
-      category_name: category,
-      title,
-      content,
-      ingredients,
-      recipe_price,
-      calories,
-      image_url,
-    });
-
-    setPosts((prev) => [newPost, ...prev]);
-  };
-
-  const getCategoryClassName = (categoryName) => {
-    if (categoryName === '비건식') {
-      return 'bg-green-100 text-green-600';
-    }
-
-    if (categoryName === '다이어트') {
-      return 'bg-blue-100 text-blue-600';
-    }
-
-    if (categoryName === '맛') {
-      return 'bg-red-100 text-red-600';
-    }
-
-    if (categoryName === '가성비') {
-      return 'bg-orange-100 text-orange-600';
-    }
-
-    return 'bg-gray-100 text-gray-600';
-  };
+  const activeFilterCount =
+    Number(
+      activeTab !== '전체',
+    ) +
+    Number(Boolean(maxBudget)) +
+    Number(onlyMine);
 
   return (
-    <div className="bg-white p-4 sm:p-6 lg:p-10 rounded-[32px] sm:rounded-[50px] shadow-sm border border-orange-100 w-full min-w-0 min-h-[600px] flex flex-col relative">
-      {/* 제목 */}
-      <div className="mb-8">
-        <h2 className="text-4xl font-extrabold text-[#5D4037] mb-2">
-          커뮤니티
-        </h2>
+    <div className="mx-auto max-w-6xl animate-fade-up px-5 pb-8 pt-10 sm:px-8">
+      <FeaturedBanner
+        post={featured}
+        isLoading={isLoading}
+      />
 
-        <p className="text-gray-500 font-medium">
-          자취생들의 꿀팁과 레시피를 공유해보세요!
-        </p>
-      </div>
-
-      {/* 카테고리 / 검색 / 글쓰기 */}
-      <div className="flex flex-col xl:flex-row justify-between items-center mb-6 gap-4">
-        <div className="flex gap-2 overflow-x-auto w-full xl:w-auto pb-2 xl:pb-0 scrollbar-hide">
-          {tabs.map((tab) => (
+      <div className="mt-10 grid gap-8 lg:grid-cols-[240px_1fr]">
+        {/* 왼쪽 필터 */}
+        <aside className="lg:sticky lg:top-28 lg:self-start">
+          {/* 모바일 필터 버튼 */}
+          <div className="flex gap-2 lg:hidden">
             <button
-              key={tab}
               type="button"
-              onClick={() => setActiveTab(tab)}
-              className={`px-5 py-2.5 rounded-full font-bold text-sm transition-all duration-200 whitespace-nowrap ${
-                activeTab === tab
-                  ? 'bg-[#FBC02D] text-white shadow-md'
-                  : 'bg-gray-100 text-gray-500 hover:bg-orange-50 hover:text-orange-400'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-3 w-full xl:w-auto">
-          <div className="relative flex-grow xl:flex-grow-0">
-            <input
-              type="text"
-              placeholder="게시글 검색..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full xl:w-48 pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-full text-sm outline-none focus:border-orange-300 focus:bg-white transition-colors"
-            />
-
-            <Search
-              size={18}
-              className="absolute left-3.5 top-3 text-gray-400"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (requireLogin()) {
-                setShowWriteModal(true);
+              onClick={() =>
+                setShowFilters(
+                  (value) =>
+                    !value,
+                )
               }
-            }}
-            className="flex items-center gap-2 bg-[#A1887F] hover:bg-[#8D6E63] text-white px-5 py-2.5 rounded-full font-bold text-sm shadow-md transition-colors shrink-0"
-          >
-            <Edit3 size={18} />
+              aria-expanded={
+                showFilters
+              }
+              className="btn btn-secondary flex-1 rounded-2xl"
+            >
+              <SlidersHorizontal
+                size={16}
+              />
 
-            <span className="hidden sm:inline">
+              필터
+
+              {activeFilterCount >
+                0 && (
+                <span className="rounded-full bg-ink px-1.5 text-[11px] text-white">
+                  {
+                    activeFilterCount
+                  }
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={openWrite}
+              className="btn btn-primary rounded-2xl"
+            >
+              <PenLine size={16} />
               글쓰기
-            </span>
-          </button>
-        </div>
-      </div>
+            </button>
+          </div>
 
-      {/* 게시글 목록 */}
-      <div className="w-full min-w-0">
-        <p className="mb-2 text-xs text-gray-500 lg:hidden">
-          좌우로 스크롤하면 게시글 정보를 모두 볼 수 있어요.
-        </p>
-
-        <div
-          className="overflow-x-auto rounded-xl focus-visible:outline-2 focus-visible:outline-orange-400"
-          role="region"
-          aria-label="커뮤니티 게시글 목록"
-          tabIndex={0}
-        >
-          <table className="w-full min-w-[800px] table-fixed text-sm">
-            <caption className="sr-only">
-              분류, 제목, 작성자, 날짜, 조회, 좋아요, 댓글이 포함된 게시글 목록
-            </caption>
-
-            <colgroup>
-              <col className="w-24" />
-              <col />
-              <col className="w-28" />
-              <col className="w-28" />
-              <col className="w-20" />
-              <col className="w-20" />
-              <col className="w-20" />
-            </colgroup>
-
-            <thead>
-              <tr className="border-b-2 border-orange-100 text-gray-500">
-                <th
-                  scope="col"
-                  className="px-2 py-3 text-center"
-                >
-                  분류
-                </th>
-
-                <th
-                  scope="col"
-                  className="px-4 py-3 text-left"
-                >
-                  제목
-                </th>
-
-                <th
-                  scope="col"
-                  className="px-2 py-3 text-center"
-                >
-                  작성자
-                </th>
-
-                <th
-                  scope="col"
-                  className="px-2 py-3 text-center"
-                >
-                  날짜
-                </th>
-
-                <th
-                  scope="col"
-                  className="px-2 py-3 text-center"
-                >
-                  조회
-                </th>
-
-                <th
-                  scope="col"
-                  className="px-2 py-3 text-center"
-                >
-                  좋아요
-                </th>
-
-                <th
-                  scope="col"
-                  className="px-2 py-3 text-center"
-                >
-                  댓글
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {!isLoading &&
-                filteredPosts.map((post) => (
-                  <tr
-                    key={post.post_id}
-                    onClick={() =>
-                      handlePostClick(post.post_id)
-                    }
-                    className="group border-b border-gray-100 hover:bg-[#FFF9E7] focus-within:bg-[#FFF9E7] transition-colors cursor-pointer"
-                  >
-                    {/* 분류 */}
-                    <td className="px-2 py-4 text-center">
-                      <span
-                        className={`whitespace-nowrap text-xs font-bold px-2.5 py-1 rounded-md ${getCategoryClassName(
-                          post.category_name
-                        )}`}
-                      >
-                        {post.category_name ?? '기타'}
-                      </span>
-                    </td>
-
-                    {/* 제목 */}
-                    <td className="px-4 py-4">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handlePostClick(post.post_id);
-                          }}
-                          className="min-w-0 truncate text-left font-bold text-gray-800 group-hover:text-orange-600 focus-visible:outline-2 focus-visible:outline-orange-400"
-                          title={post.title}
-                        >
-                          {post.title}
-                        </button>
-
-                        {post.is_hot && (
-                          <Flame
-                            size={16}
-                            aria-label="인기글"
-                            className="text-red-500 fill-red-500 shrink-0"
-                          />
-                        )}
-                      </div>
-                    </td>
-
-                    {/* 작성자 */}
-                    <td className="px-2 py-4 text-center font-medium text-gray-600">
-                      <span
-                        className="block truncate"
-                        title={post.author_name}
-                      >
-                        {post.author_name ?? '—'}
-                      </span>
-                    </td>
-
-                    {/* 날짜 */}
-                    <td className="px-2 py-4 text-center whitespace-nowrap tabular-nums text-gray-500">
-                      {formatPostDate(post.created_at)}
-                    </td>
-
-                    {/* 조회 */}
-                    <td className="px-2 py-4 text-center tabular-nums text-gray-500">
-                      {post.view_count ?? 0}
-                    </td>
-
-                    {/* 좋아요 */}
-                    <td className="px-2 py-4 text-center tabular-nums text-gray-500">
-                      <span className="inline-flex items-center gap-1">
-                        <ThumbsUp
-                          size={14}
-                          aria-hidden="true"
-                          className="shrink-0"
-                        />
-
-                        {post.like_count ?? 0}
-                      </span>
-                    </td>
-
-                    {/* 댓글 */}
-                    <td className="px-2 py-4 text-center tabular-nums text-gray-500">
-                      <span className="inline-flex items-center gap-1">
-                        <MessageCircle
-                          size={14}
-                          aria-hidden="true"
-                          className="shrink-0"
-                        />
-
-                        {post.comment_count ?? 0}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* 로딩 */}
-        {isLoading && (
           <div
-            className="py-20 flex flex-col items-center text-gray-400"
-            role="status"
+            className={`${
+              showFilters
+                ? 'mt-3 block'
+                : 'hidden'
+            } card space-y-6 p-5 lg:mt-0 lg:block`}
           >
-            <Loader2
-              size={40}
-              className="animate-spin mb-4 text-orange-300"
-            />
+            {/* 검색 */}
+            <label className="relative block">
+              <Search
+                size={16}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+              />
 
-            <p className="font-bold text-sm">
-              게시글을 불러오는 중...
-            </p>
+              <input
+                type="text"
+                placeholder="제목·작성자·재료 검색"
+                aria-label="게시글 검색"
+                value={
+                  searchQuery
+                }
+                onChange={(e) =>
+                  setSearchQuery(
+                    e.target
+                      .value,
+                  )
+                }
+                className="input py-2.5 pl-10 text-sm"
+              />
+            </label>
+
+            {/* 카테고리 */}
+            <FilterGroup title="분류">
+              <div className="flex flex-wrap gap-1.5">
+                {TABS.map(
+                  (tab) => (
+                    <button
+                      key={
+                        tab
+                      }
+                      type="button"
+                      onClick={() =>
+                        setActiveTab(
+                          tab,
+                        )
+                      }
+                      aria-pressed={
+                        activeTab ===
+                        tab
+                      }
+                      className={`rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                        activeTab ===
+                        tab
+                          ? 'bg-ink text-white'
+                          : 'bg-cream text-muted hover:text-ink'
+                      }`}
+                    >
+                      {
+                        tab
+                      }
+                    </button>
+                  ),
+                )}
+              </div>
+            </FilterGroup>
+
+            {/* 예산 */}
+            <FilterGroup
+              title="예산"
+              htmlFor="filter-budget"
+            >
+              <select
+                id="filter-budget"
+                value={
+                  maxBudget
+                }
+                onChange={(e) =>
+                  setMaxBudget(
+                    Number(
+                      e.target
+                        .value,
+                    ),
+                  )
+                }
+                className="input py-2.5 text-sm"
+              >
+                {BUDGETS.map(
+                  (budget) => (
+                    <option
+                      key={
+                        budget.value
+                      }
+                      value={
+                        budget.value
+                      }
+                    >
+                      {
+                        budget.label
+                      }
+                    </option>
+                  ),
+                )}
+              </select>
+            </FilterGroup>
+
+            {/* 정렬 */}
+            <FilterGroup
+              title="정렬"
+              htmlFor="filter-sort"
+            >
+              <select
+                id="filter-sort"
+                value={
+                  effectiveSort
+                }
+                onChange={(e) =>
+                  setSort(
+                    e.target
+                      .value,
+                  )
+                }
+                className="input py-2.5 text-sm"
+              >
+                {SORTS.filter(
+                  (item) =>
+                    !item.needsPantry ||
+                    hasPantry,
+                ).map(
+                  (item) => (
+                    <option
+                      key={
+                        item.key
+                      }
+                      value={
+                        item.key
+                      }
+                    >
+                      {
+                        item.label
+                      }
+                    </option>
+                  ),
+                )}
+              </select>
+            </FilterGroup>
+
+            {/* 내 보유 재료 */}
+            {hasPantry && (
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-sage/70 px-4 py-3">
+                <span className="text-sm font-medium text-forest">
+                  내 재료로 만들 수
+                  있는 글만
+                </span>
+
+                <input
+                  type="checkbox"
+                  checked={
+                    onlyMine
+                  }
+                  onChange={(e) =>
+                    setOnlyMine(
+                      e.target
+                        .checked,
+                    )
+                  }
+                  className="h-4 w-4 accent-[#2E5A3E]"
+                />
+              </label>
+            )}
+
+            {/* PC 글쓰기 */}
+            <button
+              type="button"
+              onClick={
+                openWrite
+              }
+              className="btn btn-primary hidden w-full rounded-2xl py-3 lg:inline-flex"
+            >
+              <PenLine
+                size={16}
+              />
+              글쓰기
+            </button>
           </div>
-        )}
+        </aside>
 
-        {/* 검색 결과 없음 */}
-        {!isLoading && filteredPosts.length === 0 && (
-          <div className="py-20 flex flex-col items-center text-gray-400">
-            <Search
-              size={48}
-              className="mb-4 opacity-50"
-            />
+        {/* 게시글 카드 */}
+        <section
+          aria-label="커뮤니티 게시글 목록"
+          className="min-w-0"
+        >
+          <div className="mb-5 flex items-baseline justify-between">
+            <h2 className="text-xl font-bold">
+              {activeTab ===
+              '전체'
+                ? '모든 글'
+                : activeTab}
+            </h2>
 
-            <p className="font-bold text-lg text-gray-500 mb-1">
-              앗, 결과가 없어요!
-            </p>
-
-            <p className="text-sm">
-              다른 검색어를 입력하거나 탭을 변경해 보세요.
-            </p>
+            {!isLoading && (
+              <span className="text-sm text-muted">
+                {
+                  filteredPosts.length
+                }
+                개
+              </span>
+            )}
           </div>
-        )}
+
+          {isLoading ? (
+            <CardGridSkeleton
+              count={6}
+            />
+          ) : filteredPosts.length ===
+            0 ? (
+            <div className="flex flex-col items-center rounded-3xl border border-dashed border-line py-20 text-center">
+              <Search
+                size={32}
+                strokeWidth={1.5}
+                className="mb-3 text-muted/50"
+              />
+
+              <p className="font-semibold text-ink">
+                조건에 맞는 글이
+                없어요
+              </p>
+
+              <p className="mt-1 text-sm text-muted">
+                다른 검색어를
+                입력하거나 필터를
+                바꿔 보세요.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              {filteredPosts.map(
+                ({
+                  post,
+                  match,
+                }) => (
+                  <RecipeCard
+                    key={
+                      post.post_id
+                    }
+                    post={post}
+                    match={
+                      match
+                    }
+                  />
+                ),
+              )}
+            </div>
+          )}
+        </section>
       </div>
-
-      {/* 글 작성 모달 */}
-      {showWriteModal && (
-        <WritePostModal
-          onClose={() => setShowWriteModal(false)}
-          onSave={handleSavePost}
-        />
-      )}
     </div>
   );
 };
+
+const FilterGroup = ({
+  title,
+  htmlFor,
+  children,
+}) => (
+  <div>
+    {htmlFor ? (
+      <label
+        htmlFor={htmlFor}
+        className="field-label"
+      >
+        {title}
+      </label>
+    ) : (
+      <p className="field-label">
+        {title}
+      </p>
+    )}
+
+    {children}
+  </div>
+);
+
+const FeaturedBanner = ({
+  post,
+  isLoading,
+}) => (
+  <section className="relative overflow-hidden rounded-[32px] bg-ink text-white">
+    {post?.image_url && (
+      <img
+        src={post.image_url}
+        alt=""
+        className="absolute inset-0 h-full w-full object-cover opacity-30 blur-[2px]"
+      />
+    )}
+
+    <div
+      className="absolute inset-0 bg-gradient-to-r from-ink via-ink/85 to-ink/40"
+      aria-hidden="true"
+    />
+
+    <div className="relative grid items-center gap-8 p-7 sm:p-10 md:grid-cols-[1fr_auto]">
+      <div>
+        <p className="text-xs font-semibold tracking-[0.18em] text-lime">
+          COMMUNITY
+        </p>
+
+        <h1 className="mt-2 text-3xl font-bold text-white sm:text-4xl">
+          자취생 레시피 & 이야기
+        </h1>
+
+        <p className="mt-2 max-w-md text-white/65">
+          서로의 한 끼를 나누고,
+          꿀팁을 모으는 곳이에요.
+        </p>
+      </div>
+
+      {isLoading ? (
+        <div className="h-44 w-full animate-pulse rounded-3xl bg-white/10 md:w-[420px]" />
+      ) : (
+        post && (
+          <Link
+            to={`/community/${post.post_id}`}
+            className="group flex w-full gap-4 rounded-3xl bg-paper p-3 text-body shadow-lift md:w-[420px]"
+          >
+            <div className="h-36 w-32 shrink-0 overflow-hidden rounded-2xl bg-sage">
+              {post.image_url && (
+                <img
+                  src={
+                    post.image_url
+                  }
+                  alt=""
+                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                />
+              )}
+            </div>
+
+            <div className="flex min-w-0 flex-col py-1 pr-1">
+              <span
+                className={`self-start rounded-full px-2 py-0.5 text-[11px] font-semibold ${getPostCategoryStyle(
+                  post.category_name,
+                )}`}
+              >
+                이번 주 인기 ·{' '}
+                {
+                  post.category_name
+                }
+              </span>
+
+              <p className="mt-2 line-clamp-2 font-bold leading-snug text-ink">
+                {post.title}
+              </p>
+
+              <p className="mt-1 text-xs text-muted">
+                By{' '}
+                {
+                  post.author_name
+                }
+              </p>
+
+              <span className="mt-auto flex items-center gap-1 text-sm font-semibold text-forest">
+                레시피 보기
+
+                <ArrowRight
+                  size={15}
+                  className="transition group-hover:translate-x-0.5"
+                />
+              </span>
+            </div>
+          </Link>
+        )
+      )}
+    </div>
+  </section>
+);
 
 export default CommunityBoard;

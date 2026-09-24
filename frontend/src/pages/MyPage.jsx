@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { UserCircle, Loader2, Pencil, Check, X, KeyRound, AlertTriangle, Eye, EyeOff } from 'lucide-react';
-import { updateProfile, changePassword, withdrawAccount, getPosts } from '../api/api';
+import { Link, useNavigate } from 'react-router-dom';
+import { Loader2, Pencil, Check, X, AlertTriangle, ChevronRight, Boxes, LogOut, Trash2 } from 'lucide-react';
+import { updateProfile, changePassword, withdrawAccount, getPosts, deletePost } from '../api/api';
 import { useNotice } from '../context/NoticeContext';
+import { PasswordInput } from '../components/AuthLayout';
+import { formatPostDate, getPostCategoryStyle } from '../utils/postCategories';
 
 // 💡 마이페이지: 닉네임 변경 / 비밀번호 변경 / 회원탈퇴(소프트 삭제)
 //    User 테이블 기준: user_name, user_email(수정 불가 - 로그인 키), created_at
 const MyPage = ({ user, onUpdateUser, onLogout }) => {
   const navigate = useNavigate();
-  const { notify } = useNotice();
+  const { notify, confirm } = useNotice();
 
   // --- 닉네임 수정 ---
   const [isEditingName, setIsEditingName] = useState(false);
@@ -19,9 +21,6 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [newPwConfirm, setNewPwConfirm] = useState('');
-  const [showCurrentPw, setShowCurrentPw] = useState(false);
-  const [showNewPw, setShowNewPw] = useState(false);
-  const [showNewPwConfirm, setShowNewPwConfirm] = useState(false);
   const [isSavingPw, setIsSavingPw] = useState(false);
 
   // --- 회원탈퇴 ---
@@ -32,6 +31,7 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
   const [myPosts, setMyPosts] = useState(null); // null = 아직 불러오기 전
   const [postsError, setPostsError] = useState('');
   const [postsRetryCount, setPostsRetryCount] = useState(0);
+  const [deletingPostId, setDeletingPostId] = useState(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -52,6 +52,23 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
     // 화면을 떠나거나 계정이 바뀌면 이전 응답은 반영하지 않습니다.
     return () => { cancelled = true; };
   }, [user?.user_id, postsRetryCount]);
+
+  // 🗑 내 글 삭제: DELETE /posts/{id} (댓글·좋아요·별점은 DB에서 함께 삭제된다)
+  const handleDeletePost = async (post) => {
+    if (deletingPostId !== null) return;
+    const accepted = await confirm(`'${post.title}' 글을 삭제할까요?
+댓글과 좋아요도 함께 사라지며 되돌릴 수 없습니다.`);
+    if (!accepted) return;
+    setDeletingPostId(post.post_id);
+    try {
+      await deletePost(post.post_id);
+      setMyPosts((current) => current.filter((p) => p.post_id !== post.post_id));
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setDeletingPostId(null);
+    }
+  };
 
   const handleSaveName = async (e) => {
     e.preventDefault();
@@ -111,222 +128,177 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-[#FFF9E7] flex flex-col items-center p-4 py-10">
-      <div className="w-full max-w-md flex flex-col gap-6">
+    <div className="mx-auto max-w-5xl animate-fade-up px-5 pb-8 pt-10 sm:px-8">
+      <p className="text-xs font-semibold tracking-[0.18em] text-forest">MY PAGE</p>
+      <h1 className="mt-2 text-3xl font-bold sm:text-4xl">내 정보</h1>
 
-        {/* 프로필 카드 */}
-        <div className="bg-white p-8 rounded-[40px] shadow-sm border border-orange-100 flex flex-col items-center animate-in fade-in zoom-in duration-500">
-          <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mb-4">
-            <UserCircle className="text-orange-500" size={32} />
-          </div>
-          <h1 className="text-3xl font-black text-[#5D4037] mb-1 font-sans">마이페이지</h1>
-          <p className="text-gray-500 mb-8 font-bold text-sm">내 정보를 확인하고 관리해요</p>
-
-          <div className="w-full flex flex-col gap-4">
-            {/* 닉네임 */}
-            <div>
-              <label className="text-xs font-black text-gray-400 pl-1">닉네임</label>
-              {isEditingName ? (
-                <form onSubmit={handleSaveName} className="flex gap-2 mt-1">
-                  <input
-                    autoFocus
-                    type="text"
-                    value={nameDraft}
-                    onChange={(e) => setNameDraft(e.target.value)}
-                    className="flex-1 px-5 py-3 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isSavingName}
-                    className="px-4 rounded-2xl bg-[#F5A623] hover:bg-[#E09612] disabled:bg-gray-300 text-white transition-colors"
-                    aria-label="닉네임 저장"
-                  >
-                    {isSavingName ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setIsEditingName(false); setNameDraft(user.user_name); }}
-                    className="px-4 rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors"
-                    aria-label="취소"
-                  >
-                    <X size={18} />
-                  </button>
-                </form>
-              ) : (
-                <div className="flex items-center justify-between mt-1 px-5 py-3 rounded-2xl bg-gray-50 border border-gray-200">
-                  <span className="font-bold text-gray-700">{user.user_name}</span>
-                  <button
-                    onClick={() => setIsEditingName(true)}
-                    className="text-orange-400 hover:text-orange-500 transition-colors"
-                    aria-label="닉네임 수정"
-                  >
-                    <Pencil size={16} />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* 이메일 (수정 불가) */}
-            <div>
-              <label className="text-xs font-black text-gray-400 pl-1">이메일</label>
-              <div className="mt-1 px-5 py-3 rounded-2xl bg-gray-100 border border-gray-200">
-                <span className="font-bold text-gray-400">{user.user_email}</span>
-              </div>
-            </div>
-
-            {/* 가입일 (User.created_at 기준) - 예전 가입자는 값이 없을 수 있어 그 경우 문구만 다르게 */}
+      <div className="mt-8 grid gap-6 lg:grid-cols-[300px_1fr]">
+        {/* 왼쪽: 프로필 */}
+        <aside className="space-y-4 lg:sticky lg:top-28 lg:self-start">
+          <div className="card flex flex-col items-center p-7 text-center">
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-lime text-3xl font-bold text-ink">
+              {user.user_name.slice(0, 1)}
+            </span>
+            <p className="mt-4 text-xl font-bold text-ink">{user.user_name}</p>
+            <p className="mt-0.5 text-sm text-muted">{user.user_email}</p>
+            {/* 가입일 (User.created_at 기준) - 예전 가입자는 값이 없을 수 있다 */}
             {user.created_at && (
-              <p className="text-xs font-bold text-gray-400 text-center">
+              <p className="mt-3 rounded-full bg-cream px-3 py-1 text-xs text-muted">
                 {new Date(user.created_at).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })} 가입
               </p>
             )}
           </div>
-        </div>
-
-        {/* 비밀번호 변경 카드 */}
-        <div className="bg-white p-8 rounded-[40px] shadow-sm border border-orange-100 animate-in fade-in zoom-in duration-500">
-          <div className="flex items-center gap-2 mb-6">
-            <KeyRound className="text-orange-500" size={20} />
-            <h2 className="text-lg font-black text-[#5D4037]">비밀번호 변경</h2>
-          </div>
-          <form onSubmit={handleChangePassword} className="flex flex-col gap-3">
-            <div className="relative w-full">
-              <input
-                type={showCurrentPw ? 'text' : 'password'}
-                placeholder="현재 비밀번호"
-                value={currentPw}
-                onChange={(e) => setCurrentPw(e.target.value)}
-                className="w-full px-5 py-3.5 pr-12 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-              />
-              <button
-                type="button"
-                onClick={() => setShowCurrentPw((v) => !v)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-orange-500 transition-colors"
-                aria-label={showCurrentPw ? '비밀번호 숨기기' : '비밀번호 보기'}
-              >
-                {showCurrentPw ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-            <div className="relative w-full">
-              <input
-                type={showNewPw ? 'text' : 'password'}
-                placeholder="새 비밀번호"
-                value={newPw}
-                onChange={(e) => setNewPw(e.target.value)}
-                className="w-full px-5 py-3.5 pr-12 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-              />
-              <button
-                type="button"
-                onClick={() => setShowNewPw((v) => !v)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-orange-500 transition-colors"
-                aria-label={showNewPw ? '비밀번호 숨기기' : '비밀번호 보기'}
-              >
-                {showNewPw ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-            <div className="relative w-full">
-              <input
-                type={showNewPwConfirm ? 'text' : 'password'}
-                placeholder="새 비밀번호 확인"
-                value={newPwConfirm}
-                onChange={(e) => setNewPwConfirm(e.target.value)}
-                className="w-full px-5 py-3.5 pr-12 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-              />
-              <button
-                type="button"
-                onClick={() => setShowNewPwConfirm((v) => !v)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-orange-500 transition-colors"
-                aria-label={showNewPwConfirm ? '비밀번호 숨기기' : '비밀번호 보기'}
-              >
-                {showNewPwConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-            <button
-              type="submit"
-              disabled={isSavingPw}
-              className="w-full bg-[#F5A623] hover:bg-[#E09612] disabled:bg-gray-300 text-white font-black py-3.5 rounded-2xl mt-1 transition-colors shadow-md flex items-center justify-center gap-2"
-            >
-              {isSavingPw ? (<><Loader2 size={18} className="animate-spin" /> 변경 중...</>) : '비밀번호 변경'}
+          <nav className="card divide-y divide-line p-1.5">
+            <Link to="/inventory" className="flex items-center justify-between rounded-xl px-4 py-3 text-sm font-medium hover:bg-cream">
+              <span className="flex items-center gap-2.5"><Boxes size={17} className="text-muted" /> 내 식재료함</span>
+              <ChevronRight size={16} className="text-muted" />
+            </Link>
+            <button type="button" onClick={onLogout} className="flex w-full items-center gap-2.5 rounded-xl px-4 py-3 text-left text-sm font-medium hover:bg-cream">
+              <LogOut size={17} className="text-muted" /> 로그아웃
             </button>
-          </form>
-        </div>
+          </nav>
+        </aside>
 
-        {/* 내가 쓴 글 */}
-        <div className="bg-white p-8 rounded-[40px] shadow-sm border border-orange-100 animate-in fade-in zoom-in duration-500">
-          <h2 className="text-lg font-black text-[#5D4037] mb-4">내가 쓴 글</h2>
-          {postsError ? (
-            <div className="py-4 text-center" role="alert">
-              <p className="text-sm font-bold text-red-600">{postsError}</p>
-              <button
-                onClick={() => setPostsRetryCount((count) => count + 1)}
-                className="mt-3 text-sm font-bold text-[#5D4037] underline underline-offset-4"
-              >
-                다시 불러오기
-              </button>
+        {/* 오른쪽: 설정 */}
+        <div className="space-y-6">
+          <Section title="프로필">
+            <div className="space-y-4">
+              <div>
+                <p className="field-label">닉네임</p>
+                {isEditingName ? (
+                  <form onSubmit={handleSaveName} className="flex gap-2">
+                    <input
+                      autoFocus
+                      type="text"
+                      aria-label="새 닉네임"
+                      value={nameDraft}
+                      onChange={(e) => setNameDraft(e.target.value)}
+                      className="input"
+                    />
+                    <button type="submit" disabled={isSavingName} className="btn btn-primary rounded-2xl px-4" aria-label="닉네임 저장">
+                      {isSavingName ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setIsEditingName(false); setNameDraft(user.user_name); }}
+                      className="btn btn-secondary rounded-2xl px-4"
+                      aria-label="취소"
+                    >
+                      <X size={18} />
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between rounded-2xl border border-line px-4 py-3">
+                    <span className="font-medium text-ink">{user.user_name}</span>
+                    <button onClick={() => setIsEditingName(true)} className="btn btn-ghost px-3 py-1.5" aria-label="닉네임 수정">
+                      <Pencil size={14} /> 변경
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div>
+                <p className="field-label">이메일 <span className="font-normal">· 로그인에 쓰여 변경할 수 없어요</span></p>
+                <p className="rounded-2xl bg-cream px-4 py-3 text-muted">{user.user_email}</p>
+              </div>
             </div>
-          ) : myPosts === null ? (
-            <div className="flex items-center justify-center py-6 text-gray-400">
-              <Loader2 size={20} className="animate-spin" />
-            </div>
-          ) : myPosts.length === 0 ? (
-            <p className="text-sm text-gray-400 font-bold text-center py-4">아직 작성한 글이 없어요.</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {myPosts.map((post) => (
-                <li key={post.post_id}>
-                  <button
-                    onClick={() => navigate(`/community/${post.post_id}`)}
-                    className="w-full text-left px-4 py-3 rounded-2xl bg-gray-50 hover:bg-orange-50 transition-colors flex items-center justify-between"
-                  >
-                    <span className="font-bold text-gray-700 truncate pr-3">{post.title}</span>
-                    <span className="text-xs font-bold text-gray-400 shrink-0">❤ {post.like_count}</span>
+          </Section>
+
+          <Section title="비밀번호 변경">
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              <PasswordInput id="pw-current" label="현재 비밀번호" autoComplete="current-password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <PasswordInput id="pw-new" label="새 비밀번호" autoComplete="new-password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+                <PasswordInput id="pw-new-confirm" label="새 비밀번호 확인" autoComplete="new-password" value={newPwConfirm} onChange={(e) => setNewPwConfirm(e.target.value)} />
+              </div>
+              <div className="flex justify-end">
+                <button type="submit" disabled={isSavingPw} className="btn btn-primary">
+                  {isSavingPw ? (<><Loader2 size={16} className="animate-spin" /> 변경 중...</>) : '비밀번호 변경'}
+                </button>
+              </div>
+            </form>
+          </Section>
+
+          <Section title="내가 쓴 글" aside={myPosts?.length ? <span className="text-sm text-muted">{myPosts.length}개</span> : null}>
+            {postsError ? (
+              <div className="py-4 text-center" role="alert">
+                <p className="text-sm text-danger">{postsError}</p>
+                <button onClick={() => setPostsRetryCount((count) => count + 1)} className="btn btn-secondary mt-3">
+                  다시 불러오기
+                </button>
+              </div>
+            ) : myPosts === null ? (
+              <div className="flex items-center justify-center py-6 text-muted">
+                <Loader2 size={20} className="animate-spin" />
+              </div>
+            ) : myPosts.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted">아직 작성한 글이 없어요.</p>
+            ) : (
+              <ul className="-mx-2 divide-y divide-line">
+                {myPosts.map((post) => (
+                  <li key={post.post_id} className="flex items-center gap-2 px-2 py-2">
+                    <Link to={`/community/${post.post_id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1.5 hover:text-forest">
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${getPostCategoryStyle(post.category_name)}`}>{post.category_name}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium text-ink">{post.title}</span>
+                      <span className="hidden shrink-0 text-xs text-muted sm:inline">{formatPostDate(post.created_at)} · 좋아요 {post.like_count}</span>
+                    </Link>
+                    <div className="flex shrink-0">
+                      <Link to={`/community/${post.post_id}/edit`} aria-label={`${post.title} 수정`} className="icon-btn"><Pencil size={15} /></Link>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePost(post)}
+                        disabled={deletingPostId !== null}
+                        aria-label={`${post.title} 삭제`}
+                        className="icon-btn hover:text-danger"
+                      >
+                        {deletingPostId === post.post_id ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          {/* 회원탈퇴 */}
+          <div className="rounded-3xl border border-dashed border-line p-6">
+            {!showWithdrawConfirm ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-semibold text-ink">회원탈퇴</p>
+                  <p className="mt-0.5 text-sm text-muted">작성한 글과 댓글은 삭제되지 않고 그대로 남아요.</p>
+                </div>
+                <button onClick={() => setShowWithdrawConfirm(true)} className="btn btn-secondary text-danger hover:text-danger">
+                  탈퇴하기
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex items-center gap-2 font-semibold text-danger">
+                  <AlertTriangle size={18} /> 정말 탈퇴하시겠어요?
+                </p>
+                <div className="flex gap-2">
+                  <button onClick={() => setShowWithdrawConfirm(false)} className="btn btn-secondary">취소</button>
+                  <button onClick={handleWithdraw} disabled={isWithdrawing} className="btn btn-danger">
+                    {isWithdrawing ? <Loader2 size={16} className="animate-spin" /> : '탈퇴 확인'}
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* 회원탈퇴 */}
-        <div className="bg-white p-8 rounded-[40px] shadow-sm border border-orange-100 animate-in fade-in zoom-in duration-500">
-          {!showWithdrawConfirm ? (
-            <button
-              onClick={() => setShowWithdrawConfirm(true)}
-              className="w-full text-center text-sm font-bold text-gray-400 hover:text-red-500 transition-colors"
-            >
-              회원탈퇴
-            </button>
-          ) : (
-            <div className="flex flex-col items-center gap-3">
-              <div className="flex items-center gap-2 text-red-500">
-                <AlertTriangle size={18} />
-                <p className="text-sm font-black">정말 탈퇴하시겠어요?</p>
+                </div>
               </div>
-              <p className="text-xs text-gray-400 font-bold text-center">
-                작성한 글과 댓글은 삭제되지 않고 그대로 남아요.
-              </p>
-              <div className="flex gap-2 w-full mt-1">
-                <button
-                  onClick={() => setShowWithdrawConfirm(false)}
-                  className="flex-1 py-3 rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-500 font-black transition-colors"
-                >
-                  취소
-                </button>
-                <button
-                  onClick={handleWithdraw}
-                  disabled={isWithdrawing}
-                  className="flex-1 py-3 rounded-2xl bg-red-500 hover:bg-red-600 disabled:bg-gray-300 text-white font-black transition-colors flex items-center justify-center gap-2"
-                >
-                  {isWithdrawing ? <Loader2 size={16} className="animate-spin" /> : '탈퇴하기'}
-                </button>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
-
       </div>
     </div>
   );
 };
+
+const Section = ({ title, aside, children }) => (
+  <section className="card p-6 sm:p-7">
+    <div className="mb-5 flex items-center justify-between">
+      <h2 className="text-lg font-bold">{title}</h2>
+      {aside}
+    </div>
+    {children}
+  </section>
+);
 
 export default MyPage;

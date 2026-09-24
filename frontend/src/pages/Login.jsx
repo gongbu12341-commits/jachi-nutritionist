@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { Utensils, Loader2, Eye, EyeOff } from 'lucide-react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { login } from '../api/api';
 import { useNotice } from '../context/NoticeContext';
+import AuthLayout, { PasswordInput, TextField } from '../components/AuthLayout';
 
 // 💡 "이메일 저장" 체크박스용 localStorage 키
 //    비밀번호는 저장하지 않고 이메일 값만 기억합니다.
@@ -15,7 +16,6 @@ const Login = ({ onLogin }) => {
   // 이메일과 비밀번호로 로그인한다.
   const [email, setEmail] = useState(() => localStorage.getItem(SAVED_EMAIL_KEY) || '');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [saveEmail, setSaveEmail] = useState(() => !!localStorage.getItem(SAVED_EMAIL_KEY));
   const [isLoading, setIsLoading] = useState(false);
 
@@ -49,76 +49,31 @@ const Login = ({ onLogin }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFF9E7] flex flex-col justify-center items-center p-4">
-      <div className="bg-white p-8 md:p-12 rounded-[40px] shadow-sm border border-orange-100 w-full max-w-md flex flex-col items-center animate-in fade-in zoom-in duration-500">
-
-        <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mb-4">
-          <Utensils className="text-orange-500" size={32} />
-        </div>
-        <h1 className="text-3xl font-black text-[#5D4037] mb-2 font-sans">자취영양사</h1>
-        <p className="text-gray-500 mb-8 font-bold">건강하고 슬기로운 자취 생활</p>
-
-        <form onSubmit={handleSubmit} className="w-full flex flex-col gap-4">
-          <input
-            type="email"
-            placeholder="이메일"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-5 py-4 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-          />
-          <div className="relative w-full">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              placeholder="비밀번호"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-5 py-4 pr-12 rounded-2xl bg-gray-50 border border-gray-200 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-all font-bold"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-orange-500 transition-colors"
-              aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
-            >
-              {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-            </button>
-          </div>
-          <label className="flex items-center gap-2 pl-1 cursor-pointer select-none">
+    <AuthLayout
+      title="다시 만나서 반가워요"
+      subtitle="로그인하고 오늘의 식재료를 확인해 보세요."
+      footer={<>아직 계정이 없으신가요? <Link to="/signup" className="font-semibold text-forest hover:underline">회원가입</Link></>}
+    >
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <TextField id="login-email" label="이메일" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <PasswordInput id="login-password" label="비밀번호" autoComplete="current-password" placeholder="비밀번호" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <div className="flex items-center justify-between">
+          <label className="flex cursor-pointer select-none items-center gap-2">
             <input
               type="checkbox"
               checked={saveEmail}
               onChange={(e) => setSaveEmail(e.target.checked)}
-              className="w-4 h-4 accent-[#F5A623] cursor-pointer"
+              className="h-4 w-4 accent-[#2E5A3E]"
             />
-            <span className="text-sm font-bold text-gray-500">이메일 저장</span>
+            <span className="text-sm text-muted">이메일 저장</span>
           </label>
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full bg-[#F5A623] hover:bg-[#E09612] disabled:bg-gray-300 text-white font-black py-4 rounded-2xl mt-4 transition-colors shadow-md text-lg flex items-center justify-center gap-2"
-          >
-            {isLoading ? (<><Loader2 size={20} className="animate-spin" /> 로그인 중...</>) : '로그인'}
-          </button>
-        </form>
-
-        <div className="mt-6 flex gap-4 text-sm font-bold text-gray-400">
-          <button
-            onClick={() => navigate('/signup')}
-            className="hover:text-orange-500 transition-colors"
-          >
-            회원가입
-          </button>
-          <span>|</span>
-          <button
-            onClick={() => navigate('/find-password')}
-            className="hover:text-orange-500 transition-colors"
-          >
-            비밀번호 찾기
-          </button>
+          <Link to="/find-password" className="text-sm text-muted hover:text-ink">비밀번호 찾기</Link>
         </div>
-
-      </div>
-    </div>
+        <button type="submit" disabled={isLoading} className="btn btn-lg btn-primary mt-2 w-full rounded-2xl">
+          {isLoading ? (<><Loader2 size={18} className="animate-spin" /> 로그인 중...</>) : '로그인'}
+        </button>
+      </form>
+    </AuthLayout>
   );
 };
 

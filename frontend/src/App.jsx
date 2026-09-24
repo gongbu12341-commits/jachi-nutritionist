@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 
 import Navbar from './components/Navbar';
+import Footer from './components/Footer';
 import Home from './pages/Home';
 import CommunityBoard from './pages/CommunityBoard';
 import RecipeDetail from './pages/RecipeDetail';
@@ -10,6 +11,7 @@ import Signup from './pages/Signup';
 import FindPassword from './pages/FindPassword';
 import MyPage from './pages/MyPage';
 import Inventory from './pages/Inventory';
+import PostEditor from './pages/PostEditor';
 import { getCurrentUser, logout } from './api/api';
 
 function App() {
@@ -33,13 +35,16 @@ function App() {
               별점/좋아요/댓글/글쓰기/OCR/적정가 등 '액션'은
               각 컴포넌트에서 useAuthGuard로 막고 로그인 화면으로 보냅니다. */}
         <Route path="*" element={
-          <div className="min-h-screen bg-[#FFF9E7] pb-20 flex flex-col">
+          <div className="min-h-screen bg-cream flex flex-col">
             <Navbar userName={user?.user_name} onLogout={handleLogout} />
             <main className="flex-1">
               <Routes>
                 <Route path="/" element={<Home user={user} />} />
                 <Route path="/community" element={<CommunityBoard />} />
                 <Route path="/inventory" element={user ? <Inventory /> : <Navigate to="/login" replace state={{ from: '/inventory' }} />} />
+                {/* ✍️ 글쓰기 / 내 글 수정: 로그인 필수 */}
+                <Route path="/community/new" element={user ? <PostEditor key="new" /> : <Navigate to="/login" replace state={{ from: '/community/new' }} />} />
+                <Route path="/community/:id/edit" element={user ? <PostEditor /> : <Navigate to="/login" replace />} />
                 <Route path="/community/:id" element={<RecipeDetail />} />
                 <Route path="/recipe/:id" element={<RecipeDetail />} />
                 {/* 🙋 마이페이지: 로그인 필수 - 비로그인이면 로그인 화면으로 */}
@@ -50,6 +55,7 @@ function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </main>
+            <Footer />
           </div>
         } />
       </Routes>

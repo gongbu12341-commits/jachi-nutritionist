@@ -1,12 +1,13 @@
-import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Star, MessageCircle, User, ArrowLeft, Send, Eye, Loader2, ThumbsUp, Pencil, Trash2, Check, X } from 'lucide-react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Star, MessageCircle, ArrowLeft, Send, Eye, Loader2, ThumbsUp, Pencil, Trash2, Check, X, CircleCheck, UtensilsCrossed, CookingPot, Boxes } from 'lucide-react';
 
-import { getPost, createComment, updateComment, deleteComment, getCurrentUser, ratePost, unratePost, toggleLike, updatePost, deletePost } from '../api/api';
+import { getPost, createComment, updateComment, deleteComment, getCurrentUser, ratePost, unratePost, toggleLike, deletePost, getInventoryList } from '../api/api';
 import { formatRelativeTime } from '../utils/utils';
+import { FREE_BOARD, formatPostDate, getPostCategoryStyle } from '../utils/postCategories';
+import { buildPantryNames, hasIngredient } from '../utils/recipeMatch';
 import { useAuthGuard } from '../hooks/useAuthGuard';
 import { useNotice } from '../context/NoticeContext';
-import WritePostModal from '../components/WritePostModal';
 
 const RecipeDetail = () => {
   const { id } = useParams();
@@ -38,9 +39,17 @@ const RecipeDetail = () => {
   const [isLiking, setIsLiking] = useState(false); // 연타 방지
   const [isRating, setIsRating] = useState(false);
 
-  // ✏️ 본인 글 수정 / 🗑 삭제
-  const [showEditModal, setShowEditModal] = useState(false);
+  // 🗑 본인 글 삭제 (수정은 /community/:id/edit 화면에서 한다)
   const [isDeletingPost, setIsDeletingPost] = useState(false);
+
+  // 🥕 로그인 상태면 식재료함을 불러와 재료 목록에 보유 여부를 표시한다.
+  const [pantry, setPantry] = useState([]);
+  const isLoggedIn = Boolean(getCurrentUser());
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    getInventoryList().then((data) => setPantry(data.items), () => {});
+  }, [isLoggedIn]);
+  const pantryNames = useMemo(() => buildPantryNames(pantry), [pantry]);
 
   // 💡 GET /posts/{id} (조회수 증가 포함)
   useEffect(() => {
@@ -182,22 +191,6 @@ const RecipeDetail = () => {
     }
   };
 
-  // ✏️ 게시글 수정: PATCH /posts/{id}
-  //    실패하면 예외를 그대로 올려 모달이 열린 채로 오류 문구를 보여주게 한다.
-  const handleUpdatePost = async (form) => {
-    const updated = await updatePost(id, {
-      category_name: form.category,
-      title: form.title,
-      content: form.content,
-      ingredients: form.ingredients,
-      recipe_price: form.recipe_price,
-      calories: form.calories,
-      image_url: form.image_url,
-    });
-    setPost(updated);
-    setCommentList([...(updated.comments ?? [])]);
-  };
-
   // 🗑 게시글 삭제: DELETE /posts/{id}
   //    Post를 지우면 댓글·좋아요·별점은 FK의 ON DELETE CASCADE로 함께 사라진다.
   const handleDeletePost = async () => {
@@ -225,265 +218,333 @@ const RecipeDetail = () => {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-gray-400">
-        <Loader2 size={40} className="animate-spin mb-4 text-orange-300" />
-        <p className="font-bold">게시글을 불러오는 중...</p>
+      <div className="flex min-h-[60vh] flex-col items-center justify-center text-muted" role="status">
+        <Loader2 size={30} className="mb-3 animate-spin" />
+        <p className="text-sm">게시글을 불러오는 중...</p>
       </div>
     );
   }
 
   if (loadError) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh]">
-        <p role="alert" className="font-bold text-gray-500 mb-4">{loadError}</p>
-        <button onClick={() => setRetryCount((count) => count + 1)} className="px-6 py-2 bg-orange-400 text-white rounded-full font-bold">다시 시도</button>
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
+        <p role="alert" className="text-muted">{loadError}</p>
+        <button onClick={() => setRetryCount((count) => count + 1)} className="btn btn-primary">다시 시도</button>
       </div>
     );
   }
 
   if (!post) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh]">
-        <h2 className="text-2xl font-bold text-gray-500 mb-4">게시글을 찾을 수 없습니다. 🤔</h2>
-        <button onClick={() => navigate(-1)} className="px-6 py-2 bg-orange-400 text-white rounded-full font-bold">뒤로 가기</button>
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
+        <h2 className="text-xl font-bold">게시글을 찾을 수 없습니다.</h2>
+        <button onClick={() => navigate(-1)} className="btn btn-primary">뒤로 가기</button>
       </div>
     );
   }
 
   // 작성자 본인인지 판정한다. user_id는 GET /posts/{id} 응답에 들어 있다.
-  const isMyPost = post.user_id != null && post.user_id === getCurrentUser()?.user_id;
+  const me = getCurrentUser();
+  const isMyPost = post.user_id != null && post.user_id === me?.user_id;
+  const isRecipe = post.category_name !== FREE_BOARD;
+  const detail = post.recipe_detail;
+  // 재료: 새 글은 분량이 있는 recipe_detail, 예전 글은 재료 태그만 쓴다.
+  const ingredientRows = detail?.ingredients?.length
+    ? detail.ingredients
+    : (post.ingredients ?? []).map((name) => ({ name, amount: '' }));
+  const steps = detail?.steps ?? [];
+  const tools = detail?.tools ?? [];
+  const hasPantry = pantryNames.length > 0;
+  const ownedCount = hasPantry ? ingredientRows.filter((item) => hasIngredient(pantryNames, item.name)).length : 0;
+
+  const ownerActions = isMyPost && (
+    <div className="flex shrink-0 items-center gap-2">
+      <button onClick={() => navigate(`/community/${id}/edit`, { state: { post } })} disabled={isDeletingPost} className="btn btn-secondary">
+        <Pencil size={15} /> 수정
+      </button>
+      <button onClick={handleDeletePost} disabled={isDeletingPost} className="btn btn-secondary text-danger hover:text-danger">
+        {isDeletingPost ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+        {isDeletingPost ? '삭제 중...' : '삭제'}
+      </button>
+    </div>
+  );
+
+  const reactions = (
+    <div className="flex flex-col gap-4 rounded-3xl bg-cream-deep/60 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <div>
+        <p className="font-semibold text-ink">이 글이 도움이 되었나요?</p>
+        <p className="mt-0.5 text-sm text-muted">
+          {myStar > 0 ? '같은 별을 다시 누르면 취소, 다른 별을 누르면 변경돼요.' : '별점과 좋아요로 마음을 전해 주세요.'}
+        </p>
+      </div>
+      <div className="flex items-center gap-4">
+        <div className="flex" onMouseLeave={() => setHoverStar(0)}>
+          {[1, 2, 3, 4, 5].map((star) => (
+            <button
+              key={star}
+              onClick={() => handleRate(star)}
+              disabled={isRating}
+              onMouseEnter={() => setHoverStar(star)}
+              className="p-0.5 transition-transform hover:scale-110"
+              aria-label={`별점 ${star}점`}
+            >
+              <Star
+                size={24}
+                className={(hoverStar || myStar) >= star ? 'text-amber-400' : 'text-muted/30'}
+                fill={(hoverStar || myStar) >= star ? 'currentColor' : 'none'}
+              />
+            </button>
+          ))}
+        </div>
+        {/* 👍 Post_like 토글 - 누르면 +1, 다시 누르면 취소 */}
+        <button onClick={handleToggleLike} disabled={isLiking} aria-pressed={liked} className={`btn ${liked ? 'btn-green' : 'btn-secondary'}`}>
+          <ThumbsUp size={16} className={liked ? 'fill-white' : ''} />
+          {post.like_count}
+        </button>
+      </div>
+    </div>
+  );
+
+  const comments = (
+    <section>
+      <h2 className="flex items-center gap-2 text-xl font-bold">
+        <MessageCircle size={20} /> 댓글 <span className="font-normal text-muted">{commentList.length}</span>
+      </h2>
+
+      <div className="relative mt-5 flex items-center">
+        <input
+          type="text"
+          placeholder={isLoggedIn ? '따뜻한 한마디를 남겨주세요' : '로그인하고 댓글을 남겨보세요'}
+          aria-label="댓글 입력"
+          value={inputText}
+          disabled={isCommenting}
+          onChange={(e) => setInputText(e.target.value)}
+          onKeyDown={handleKeyDown}
+          maxLength={500}
+          className="input py-3.5 pr-14"
+        />
+        {/* 💡 maxLength 500: Comment.content VARCHAR(500) 제약과 맞춤 */}
+        <button
+          onClick={handleAddComment}
+          disabled={isCommenting || !inputText.trim()}
+          aria-label={isCommenting ? '댓글 저장 중' : '댓글 등록'}
+          className="absolute right-2 flex h-10 w-10 items-center justify-center rounded-xl bg-ink text-white transition-colors hover:bg-forest disabled:opacity-30"
+        >
+          {isCommenting ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}
+        </button>
+      </div>
+      {commentError && <p role="alert" className="mt-2 text-sm text-danger">{commentError}</p>}
+
+      <ul className="mt-6 divide-y divide-line">
+        {commentList.map((comment) => (
+          <li key={comment.comment_id} className="flex gap-3 py-4">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cream-deep text-sm font-semibold text-ink">{comment.user_name?.slice(0, 1)}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm">
+                  <span className="font-semibold text-ink">{comment.user_name}</span>
+                  <span className="ml-2 text-xs text-muted">{formatRelativeTime(comment.created_at)}</span>
+                </p>
+                {comment.user_id === me?.user_id && editingCommentId !== comment.comment_id && (
+                  <div className="flex">
+                    <button
+                      onClick={() => { setEditingCommentId(comment.comment_id); setEditCommentText(comment.content); }}
+                      disabled={changingCommentId !== null}
+                      aria-label="댓글 수정"
+                      className="icon-btn h-8 w-8"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteComment(comment.comment_id)}
+                      disabled={changingCommentId !== null}
+                      aria-label="댓글 삭제"
+                      className="icon-btn h-8 w-8 hover:text-danger"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                )}
+              </div>
+              {editingCommentId === comment.comment_id ? (
+                <div className="mt-2 flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={editCommentText}
+                    disabled={changingCommentId === comment.comment_id}
+                    onChange={(e) => setEditCommentText(e.target.value)}
+                    maxLength={500}
+                    aria-label="댓글 수정 내용"
+                    className="input py-2 text-sm"
+                  />
+                  <button onClick={() => handleEditComment(comment.comment_id)} aria-label="댓글 수정 완료" className="icon-btn text-forest"><Check size={17} /></button>
+                  <button onClick={() => { setEditingCommentId(null); setEditCommentText(''); }} aria-label="댓글 수정 취소" className="icon-btn"><X size={17} /></button>
+                </div>
+              ) : (
+                <p className="mt-1 break-words text-[15px] leading-relaxed text-body">{comment.content}</p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {commentList.length === 0 && (
+        <p className="py-8 text-center text-sm text-muted">아직 댓글이 없어요. 첫 댓글을 남겨보세요!</p>
+      )}
+    </section>
+  );
+
+  const byline = (
+    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+      <span className="flex items-center gap-2">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-lime text-xs font-bold text-ink">{post.author_name?.slice(0, 1)}</span>
+        <span>By <b className="font-semibold text-ink">{post.author_name}</b></span>
+      </span>
+      <span>{formatPostDate(post.created_at)}</span>
+      <span className="flex items-center gap-1"><Eye size={15} /> {post.view_count}</span>
+    </div>
+  );
+
+  // 🗒 자유게시판: 제목 · 사진 · 본문만 있는 단정한 글
+  if (!isRecipe) {
+    return (
+      <article className="mx-auto max-w-3xl animate-fade-up px-5 pb-8 pt-8 sm:px-8">
+        <div className="mb-8 flex items-center justify-between gap-3">
+          <button onClick={() => navigate(-1)} className="btn btn-ghost -ml-3 px-3"><ArrowLeft size={18} /> 목록으로</button>
+          {ownerActions}
+        </div>
+        <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${getPostCategoryStyle(post.category_name)}`}>{post.category_name}</span>
+        <h1 className="mt-4 text-3xl font-extrabold leading-tight sm:text-4xl">{post.title}</h1>
+        {byline}
+        {post.image_url && <img src={post.image_url} alt={post.title} className="mt-8 w-full rounded-[28px] object-cover" />}
+        <div className="mt-8 whitespace-pre-line text-[16px] leading-[1.85] text-body">{post.content}</div>
+        <div className="mt-12">{reactions}</div>
+        <div className="mt-12">{comments}</div>
+      </article>
+    );
+  }
+
+  // 🍳 레시피: 왼쪽 제목·정보·도구·조리 순서 / 오른쪽 사진·재료
+  const meta = [
+    { label: '조리 시간', value: detail?.cook_time != null ? `${detail.cook_time}분` : null },
+    { label: '분량', value: detail?.servings != null ? `${detail.servings}인분` : null },
+    { label: '예상 비용', value: post.recipe_price != null ? `${post.recipe_price.toLocaleString()}원` : null },
+    { label: '칼로리', value: post.calories != null ? `${post.calories.toLocaleString()}kcal` : null },
+  ].filter((m) => m.value);
 
   return (
-    <div className="max-w-4xl mx-auto p-4 sm:p-6 pt-10 animate-in fade-in duration-300">
-
-      <div className="flex items-center justify-between gap-3 mb-6">
-        <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-gray-500 hover:text-orange-600 transition-colors font-bold">
-          <ArrowLeft size={20} /> <span>목록으로 돌아가기</span>
-        </button>
-
-        {/* 내 글에만 노출한다. 서버도 소유권을 다시 확인하므로 화면 조작만으로는 남의 글을 못 건드린다. */}
-        {isMyPost && (
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => setShowEditModal(true)}
-              disabled={isDeletingPost}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 disabled:opacity-50 transition-colors"
-            >
-              <Pencil size={15} /> 수정
-            </button>
-            <button
-              onClick={handleDeletePost}
-              disabled={isDeletingPost}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold text-red-500 bg-red-50 hover:bg-red-100 disabled:opacity-50 transition-colors"
-            >
-              {isDeletingPost ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
-              {isDeletingPost ? '삭제 중...' : '삭제'}
-            </button>
-          </div>
-        )}
+    <article className="mx-auto max-w-6xl animate-fade-up px-5 pb-8 pt-8 sm:px-8">
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <button onClick={() => navigate(-1)} className="btn btn-ghost -ml-3 px-3"><ArrowLeft size={18} /> 목록으로</button>
+        {ownerActions}
       </div>
 
-      <div className="bg-white rounded-[30px] sm:rounded-[40px] shadow-sm border border-orange-50 overflow-hidden">
+      <div className="grid gap-10 lg:grid-cols-[1fr_400px] lg:gap-14">
+        <div className="min-w-0 space-y-12">
+          <header>
+            <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${getPostCategoryStyle(post.category_name)}`}>{post.category_name}</span>
+            <h1 className="mt-4 text-4xl font-extrabold leading-[1.15] sm:text-5xl">{post.title}</h1>
+            {byline}
 
-        {/* 💡 img → image_url */}
-        {post.image_url && post.image_url.length > 0 ? (
-          <img src={post.image_url} alt={post.title} className="w-full h-64 sm:h-80 object-cover" />
-        ) : (
-          <div className="w-full h-64 sm:h-80 bg-gray-100 flex items-center justify-center text-gray-400 font-bold">
-            이미지가 없는 게시글입니다.
-          </div>
-        )}
-
-        <div className="p-6 sm:p-10">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-black text-gray-800 mb-2">{post.title}</h1>
-              <div className="flex items-center gap-3 text-sm sm:text-base text-gray-500 font-medium flex-wrap">
-                {/* 💡 rating → avg_star (Post_rating AVG), 참여 수(rating_count)도 함께 표시 */}
-                <span className="flex items-center gap-1 text-orange-400 font-bold">
-                  <Star size={18} fill="currentColor" /> {post.avg_star} ({post.rating_count})
-                </span>
-                <span>|</span>
-                <span className="flex items-center gap-1"><User size={16} /> {post.author_name}</span>
-                <span>|</span>
-                <span className="flex items-center gap-1"><Eye size={16} /> {post.view_count}</span>
-                <span className="text-gray-400">{formatRelativeTime(post.created_at)}</span>
+            {/* 요약 정보 줄 (조리 시간 · 분량 · 비용 · 칼로리 · 별점) */}
+            <dl className="mt-7 flex flex-wrap gap-x-8 gap-y-4">
+              {meta.map((m) => (
+                <div key={m.label}>
+                  <dt className="text-xs text-muted">{m.label}</dt>
+                  <dd className="mt-0.5 text-lg font-bold text-ink">{m.value}</dd>
+                </div>
+              ))}
+              {/* 💡 rating → avg_star (Post_rating AVG), 참여 수(rating_count)도 함께 표시 */}
+              <div>
+                <dt className="text-xs text-muted">{post.rating_count}개 평가</dt>
+                <dd className="mt-1 flex items-center gap-0.5" aria-label={`평균 별점 ${post.avg_star}점`}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star key={star} size={16} className={post.avg_star >= star - 0.25 ? 'fill-amber-400 text-amber-400' : 'text-muted/30'} />
+                  ))}
+                  <span className="ml-1 text-sm font-semibold text-ink">{post.avg_star}</span>
+                </dd>
               </div>
-            </div>
+            </dl>
 
-            {/* 자유게시판이 아니면 예상 비용/칼로리 표시 */}
-            {post.category_name !== '자유게시판' && (post.recipe_price != null || post.calories != null) && (
-              <div className="flex flex-col gap-2 items-end">
-                {post.recipe_price != null && (
-                  <div className="text-xl sm:text-2xl font-bold text-orange-600 bg-orange-50 px-4 py-2 rounded-xl">
-                    예상 비용: {post.recipe_price.toLocaleString()}원
-                  </div>
-                )}
-                {post.calories != null && (
-                  <div className="text-base sm:text-lg font-bold text-green-600 bg-green-50 px-4 py-2 rounded-xl">
-                    예상 칼로리: {post.calories.toLocaleString()} kcal
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+            <p className="mt-7 whitespace-pre-line text-[17px] leading-[1.8] text-body">{post.content}</p>
+          </header>
 
-          {/* 재료 태그 */}
-          {post.ingredients && post.ingredients.length > 0 && (
-            <div className="mt-6">
-              <h3 className="text-sm font-bold text-gray-500 mb-2">재료</h3>
-              <div className="flex flex-wrap gap-2">
-                {post.ingredients.map((item) => (
-                  <span key={item} className="px-3 py-1.5 bg-orange-100 text-orange-700 rounded-full text-sm font-bold">
-                    {item}
-                  </span>
+          {tools.length > 0 && (
+            <section>
+              <h2 className="text-2xl font-bold">필요한 도구</h2>
+              <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {tools.map((tool) => (
+                  <li key={tool} className="card flex flex-col items-center gap-2 px-3 py-5 text-center">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream text-forest"><CookingPot size={22} /></span>
+                    <span className="text-sm font-medium text-ink">{tool}</span>
+                  </li>
                 ))}
-              </div>
+              </ul>
+            </section>
+          )}
+
+          {steps.length > 0 && (
+            <section>
+              <h2 className="text-2xl font-bold">이렇게 만들어요</h2>
+              <ol className="mt-5 space-y-5">
+                {steps.map((step, index) => (
+                  <li key={index} className="flex gap-4">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cream-deep text-base font-bold text-ink">{index + 1}</span>
+                    <p className="whitespace-pre-line pt-1.5 text-[16px] leading-relaxed text-body">{step}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {reactions}
+          {comments}
+        </div>
+
+        {/* 오른쪽: 사진 · 재료 */}
+        <aside className="order-first space-y-6 lg:order-none lg:sticky lg:top-28 lg:self-start">
+          {post.image_url ? (
+            <img src={post.image_url} alt={post.title} className="aspect-square w-full rounded-[28px] object-cover shadow-soft" />
+          ) : (
+            <div className="flex aspect-[4/3] w-full items-center justify-center rounded-[28px] bg-sage lg:aspect-square">
+              <UtensilsCrossed size={42} strokeWidth={1.4} className="text-forest/40" />
             </div>
           )}
 
-          <hr className="my-8 border-gray-100" />
-
-          <div className="text-gray-700 leading-relaxed text-base sm:text-lg mb-10 break-keep">
-            {post.content}
-          </div>
-
-          {/* 👍 좋아요 버튼 (신규): Post_like 토글 - 누르면 +1, 다시 누르면 취소 */}
-          <div className="flex justify-center mb-6">
-            <button
-              onClick={handleToggleLike}
-              disabled={isLiking}
-              className={`flex items-center gap-2 px-8 py-3 rounded-full font-black text-base border-2 transition-all shadow-sm hover:scale-105 active:scale-95 ${
-                liked
-                  ? 'bg-orange-500 border-orange-500 text-white'
-                  : 'bg-white border-orange-200 text-orange-500 hover:bg-orange-50'
-              }`}
-            >
-              <ThumbsUp size={20} className={liked ? 'fill-white' : ''} />
-              좋아요 {post.like_count}
-            </button>
-          </div>
-
-          {/* ⭐ 별점 남기기 (신규): 댓글 별점이 사라지고 게시글 단위 별점으로 변경 */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-orange-50/60 border border-orange-100 rounded-2xl px-6 py-4 mb-10">
-            <span className="font-bold text-[#5D4037] text-sm sm:text-base">
-              {myStar > 0
-                ? '별점이 등록되었어요! 같은 별을 다시 누르면 취소, 다른 별을 누르면 변경돼요.'
-                : '이 글이 도움이 되었다면 별점을 남겨주세요!'}
-            </span>
-            <div className="flex gap-1" onMouseLeave={() => setHoverStar(0)}>
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  onClick={() => handleRate(star)}
-                  disabled={isRating}
-                  onMouseEnter={() => setHoverStar(star)}
-                  className="transition-transform hover:scale-110"
-                  aria-label={`별점 ${star}점`}
-                >
-                  <Star
-                    size={26}
-                    className={(hoverStar || myStar) >= star ? 'text-yellow-400' : 'text-gray-300'}
-                    fill={(hoverStar || myStar) >= star ? 'currentColor' : 'none'}
-                  />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="bg-[#FFF9E7]/50 rounded-3xl p-6 sm:p-8">
-            <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
-              <MessageCircle size={22} /> 댓글 ({commentList.length})
-            </h3>
-
-            <div className="space-y-4 sm:space-y-6 mb-8 max-h-[400px] overflow-y-auto pr-2 scrollbar-hide">
-              {/* 댓글 작성자, 내용, 작성 시각을 표시한다. */}
-              {commentList.map(comment => (
-                <div key={comment.comment_id} className="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-orange-50">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="font-bold text-gray-800 text-sm sm:text-base">{comment.user_name}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-gray-400 font-medium">{formatRelativeTime(comment.created_at)}</span>
-                      {comment.user_id === getCurrentUser()?.user_id && (
-                        <>
-                          <button
-                            onClick={() => { setEditingCommentId(comment.comment_id); setEditCommentText(comment.content); }}
-                            disabled={changingCommentId !== null}
-                            aria-label="댓글 수정"
-                            className="text-gray-400 hover:text-orange-500"
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteComment(comment.comment_id)}
-                            disabled={changingCommentId !== null}
-                            aria-label="댓글 삭제"
-                            className="text-gray-400 hover:text-red-500"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  {editingCommentId === comment.comment_id ? (
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={editCommentText}
-                        disabled={changingCommentId === comment.comment_id}
-                        onChange={(e) => setEditCommentText(e.target.value)}
-                        maxLength={500}
-                        className="flex-1 p-2 rounded-xl border border-orange-100 focus:outline-none focus:border-orange-300 text-sm"
-                      />
-                      <button onClick={() => handleEditComment(comment.comment_id)} aria-label="댓글 수정 완료" className="text-green-500"><Check size={17} /></button>
-                      <button onClick={() => { setEditingCommentId(null); setEditCommentText(''); }} aria-label="댓글 수정 취소" className="text-gray-400"><X size={17} /></button>
-                    </div>
-                  ) : (
-                    <p className="text-gray-600 text-sm">{comment.content}</p>
-                  )}
-                </div>
-              ))}
-              {commentList.length === 0 && (
-                <p className="text-center text-sm text-gray-400 font-bold py-6">아직 댓글이 없어요. 첫 댓글을 남겨보세요!</p>
+          {ingredientRows.length > 0 && (
+            <section className="rounded-3xl bg-cream-deep/70 p-6">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-2xl font-bold">재료</h2>
+                {detail?.servings != null && <span className="rounded-full bg-paper px-3 py-1 text-xs font-semibold text-ink">{detail.servings}인분 기준</span>}
+              </div>
+              {hasPantry && (
+                <p className="mt-2 text-sm text-forest">식재료함에 {ingredientRows.length}개 중 <b>{ownedCount}개</b>가 있어요</p>
               )}
-            </div>
-
-            <div className="relative flex items-center">
-              <input
-                type="text"
-                placeholder="칭찬 한마디를 남겨주세요!"
-                value={inputText}
-                disabled={isCommenting}
-                onChange={(e) => setInputText(e.target.value)}
-                onKeyDown={handleKeyDown}
-                maxLength={500}
-                className="w-full p-4 pr-16 rounded-2xl border border-orange-100 focus:outline-none focus:border-orange-300 focus:ring-2 focus:ring-orange-100 transition-all text-sm sm:text-base"
-              />
-              {/* 💡 maxLength 500: Comment.content VARCHAR(500) 제약과 맞춤 */}
-              <button
-                onClick={handleAddComment}
-                disabled={isCommenting || !inputText.trim()}
-                aria-label={isCommenting ? '댓글 저장 중' : '댓글 등록'}
-                className="absolute right-2 p-2.5 bg-[#FBC02D] text-white rounded-xl hover:bg-[#F9A825] transition-colors"
-              >
-                {isCommenting ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
-              </button>
-            </div>
-            {commentError && <p role="alert" className="text-sm text-red-500 mt-2">{commentError}</p>}
-          </div>
-        </div>
+              <ul className="mt-4 space-y-2.5">
+                {ingredientRows.map((item, index) => {
+                  const owned = hasPantry && hasIngredient(pantryNames, item.name);
+                  return (
+                    <li key={`${item.name}-${index}`} className="flex items-center gap-3 text-[15px]">
+                      {owned
+                        ? <CircleCheck size={20} className="shrink-0 fill-forest text-white" aria-label="보유" />
+                        : <CircleCheck size={20} className="shrink-0 text-muted/40" aria-hidden="true" />}
+                      <span className={owned ? 'font-medium text-ink' : 'text-body'}>
+                        {item.amount && <b className="mr-1.5 font-semibold text-ink">{item.amount}</b>}
+                        {item.name}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              {isLoggedIn && (
+                <Link to="/inventory" className="btn mt-6 rounded-xl border-2 border-forest bg-paper text-forest hover:bg-sage">
+                  <Boxes size={16} /> 내 식재료함 보기
+                </Link>
+              )}
+            </section>
+          )}
+        </aside>
       </div>
-
-      {/* 글쓰기 모달을 그대로 재사용한다. initialValue가 있으면 수정 모드로 열린다. */}
-      {showEditModal && (
-        <WritePostModal
-          initialValue={post}
-          onClose={() => setShowEditModal(false)}
-          onSave={handleUpdatePost}
-        />
-      )}
-    </div>
+    </article>
   );
 };
 

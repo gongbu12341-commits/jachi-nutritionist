@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Boxes, Loader2, Package, Pencil, Save, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, ListChecks, Loader2, Package, Pencil, Save, Search, Trash2, X } from 'lucide-react';
 
 import { deleteInventoryItems, getInventoryList, updateInventoryItem } from '../api/api';
 import CategoryIcon from '../components/CategoryIcon';
@@ -54,6 +55,12 @@ const Inventory = () => {
   }, [items, query, category, sort]);
 
   const totalValue = items.reduce((sum, item) => sum + Number(item.total_price ?? item.price ?? 0), 0);
+
+  const categoryCounts = items.reduce((counts, item) => {
+    const key = getFoodCategory(item);
+    counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, {});
 
   const visibleIds = visibleItems.map((item) => item.id);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
@@ -138,103 +145,127 @@ const Inventory = () => {
   };
 
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-4 py-8 md:px-10 md:py-12">
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-8">
+    <div className="mx-auto max-w-6xl animate-fade-up px-5 pb-8 pt-10 sm:px-8">
+      <header className="mb-8 flex flex-col justify-between gap-6 md:flex-row md:items-end">
         <div>
-          <div className="flex items-center gap-2 text-orange-500 font-black text-sm mb-2">
-            <Sparkles size={16} /> MY FOOD INVENTORY
-          </div>
-          <h1 className="text-3xl md:text-5xl font-black text-[#4E342E] flex items-center gap-3">
-            <Boxes className="text-orange-500" size={42} /> 나의 식재료함
-          </h1>
-          <p className="text-gray-500 font-semibold mt-3">카드에 마우스를 올리거나 터치하면 상세정보를 볼 수 있어요.</p>
+          <p className="text-xs font-semibold tracking-[0.18em] text-forest">MY PANTRY</p>
+          <h1 className="mt-2 text-3xl font-bold sm:text-4xl">나의 식재료함</h1>
+          <p className="mt-2 text-sm text-muted">카드를 누르거나 마우스를 올리면 상세 정보를 볼 수 있어요.</p>
         </div>
         <div className="flex gap-3">
-          <Summary label="보유 식재료" value={`${items.length}종`} />
-          <Summary label="총 구매금액" value={`${totalValue.toLocaleString()}원`} />
+          <Summary label="보유 식재료" value={items.length} unit="종" />
+          <Summary label="총 구매금액" value={totalValue.toLocaleString()} unit="원" />
         </div>
       </header>
 
-      <section className="bg-white/80 border border-orange-100 rounded-[28px] p-4 md:p-5 shadow-sm mb-7 space-y-4">
-        <div className="flex flex-col md:flex-row gap-3">
-          <label className="flex-1 flex items-center gap-2 bg-white border border-orange-100 rounded-2xl px-4 py-3 focus-within:ring-2 focus-within:ring-orange-200">
-            <Search size={19} className="text-orange-400" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="식재료 이름 검색"
-              className="w-full outline-none text-sm font-semibold bg-transparent"
-            />
-          </label>
-          <select
-            value={sort}
-            onChange={(event) => setSort(event.target.value)}
-            className="bg-white border border-orange-100 rounded-2xl px-4 py-3 text-sm font-bold outline-none"
-          >
-            <option value="latest">최근 등록순</option>
-            <option value="name">이름순</option>
-            <option value="price">구매금액순</option>
-          </select>
-        </div>
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-            {FOOD_CATEGORIES.map((item) => (
-              <button
-                type="button"
-                key={item.key}
-                onClick={() => setCategory(item.key)}
-                className={`px-4 py-2 rounded-xl text-sm font-black whitespace-nowrap transition-colors ${category === item.key ? 'bg-[#5D4037] text-white' : 'bg-orange-50 text-[#795548] hover:bg-orange-100'}`}
+      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
+        {/* 왼쪽: 분류 필터 (모바일에서는 가로 스크롤 칩) */}
+        <aside className="lg:sticky lg:top-28 lg:self-start">
+          <nav aria-label="식재료 분류" className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide lg:flex-col lg:gap-0.5 lg:rounded-3xl lg:border lg:border-line lg:bg-paper lg:p-2 lg:shadow-soft">
+            {FOOD_CATEGORIES.map((item) => {
+              const count = item.key === 'all' ? items.length : categoryCounts[item.key] ?? 0;
+              const active = category === item.key;
+              return (
+                <button
+                  type="button"
+                  key={item.key}
+                  onClick={() => setCategory(item.key)}
+                  aria-pressed={active}
+                  className={`flex shrink-0 items-center justify-between gap-3 rounded-full px-4 py-2 text-sm font-medium transition-colors lg:rounded-xl lg:px-3 lg:py-2.5 ${active ? 'bg-ink text-white' : 'border border-line bg-paper text-muted hover:text-ink lg:border-0 lg:bg-transparent lg:hover:bg-cream'}`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    {item.key !== 'all' && <span className={`hidden h-2.5 w-2.5 rounded-full ring-1 ring-inset ring-black/10 lg:block ${CATEGORY_STYLE[item.key].tile}`} />}
+                    {item.label}
+                  </span>
+                  <span className={`text-xs ${active ? 'text-white/60' : 'text-muted/70'}`}>{count}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        <div className="min-w-0">
+          {/* 검색 · 정렬 · 선택 삭제 */}
+          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <label className="relative flex-1">
+              <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="식재료 이름 검색"
+                aria-label="식재료 이름 검색"
+                className="input pl-11"
+              />
+            </label>
+            <div className="flex gap-2">
+              <select
+                value={sort}
+                onChange={(event) => setSort(event.target.value)}
+                aria-label="정렬"
+                className="input w-auto flex-1 text-sm sm:flex-none"
               >
-                {item.label}
-              </button>
-            ))}
+                <option value="latest">최근 등록순</option>
+                <option value="name">이름순</option>
+                <option value="price">구매금액순</option>
+              </select>
+              {!selectionMode && (
+                <button type="button" onClick={() => { setSelectionMode(true); setOpenedId(null); }} className="btn btn-secondary rounded-2xl">
+                  <ListChecks size={16} /> 선택 삭제
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {selectionMode ? (
-              <>
-                <button type="button" onClick={toggleAllVisible} disabled={!visibleIds.length} className="px-3 py-2 rounded-xl bg-orange-50 text-[#795548] disabled:opacity-40 text-sm font-black whitespace-nowrap">
+
+          {selectionMode && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3 text-white">
+              <span className="text-sm">{selectedIds.size}개 선택됨</span>
+              <div className="flex gap-2">
+                <button type="button" onClick={toggleAllVisible} disabled={!visibleIds.length} className="btn px-3 py-2 text-white/80 hover:bg-white/10 hover:text-white">
                   {allVisibleSelected ? '전체 해제' : '전체 선택'}
                 </button>
-                <button type="button" onClick={handleDeleteSelected} disabled={!selectedIds.size || isDeleting} className="px-3 py-2 rounded-xl bg-red-500 hover:bg-red-600 disabled:bg-red-200 text-white text-sm font-black flex items-center gap-1.5 whitespace-nowrap">
+                <button type="button" onClick={handleDeleteSelected} disabled={!selectedIds.size || isDeleting} className="btn btn-danger px-3 py-2">
                   {isDeleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
                   {selectedIds.size}개 삭제
                 </button>
-                <button type="button" onClick={closeSelectionMode} className="px-3 py-2 rounded-xl border border-gray-200 text-gray-500 text-sm font-black">취소</button>
-              </>
-            ) : (
-              <button type="button" onClick={() => { setSelectionMode(true); setOpenedId(null); }} className="px-4 py-2 rounded-xl border border-red-200 bg-red-50 text-red-500 hover:bg-red-100 text-sm font-black flex items-center gap-1.5 whitespace-nowrap">
-                <Trash2 size={15} /> 선택 삭제
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
+                <button type="button" onClick={closeSelectionMode} className="btn bg-white/10 px-3 py-2 text-white hover:bg-white/20">취소</button>
+              </div>
+            </div>
+          )}
 
-      {isLoading ? (
-        <div className="h-80 flex items-center justify-center text-orange-400">
-          <Loader2 size={36} className="animate-spin" />
+          {isLoading ? (
+            <div className="flex h-80 items-center justify-center text-muted">
+              <Loader2 size={30} className="animate-spin" />
+            </div>
+          ) : visibleItems.length === 0 ? (
+            <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-line text-center">
+              <Package size={36} strokeWidth={1.5} className="text-muted/50" />
+              {items.length === 0 ? (
+                <>
+                  <p className="font-semibold text-ink">식재료함이 비어 있어요</p>
+                  <Link to="/" className="btn btn-green">영수증 올리러 가기</Link>
+                </>
+              ) : (
+                <p className="text-sm text-muted">조건에 맞는 식재료가 없어요.</p>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+              {visibleItems.map((item) => (
+                <InventoryCard
+                  key={item.id}
+                  item={item}
+                  opened={!selectionMode && openedId === item.id}
+                  selectionMode={selectionMode}
+                  selected={selectedIds.has(item.id)}
+                  onSelect={() => toggleSelection(item.id)}
+                  onToggle={() => setOpenedId((current) => current === item.id ? null : item.id)}
+                  onEdit={() => beginEdit(item)}
+                />
+              ))}
+            </div>
+          )}
         </div>
-      ) : visibleItems.length === 0 ? (
-        <div className="h-80 bg-white/70 border-2 border-dashed border-orange-200 rounded-[32px] flex flex-col items-center justify-center text-gray-400">
-          <Package size={54} className="text-orange-200 mb-3" />
-          <p className="font-black">조건에 맞는 식재료가 없어요.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-5">
-          {visibleItems.map((item) => (
-            <InventoryCard
-              key={item.id}
-              item={item}
-              opened={!selectionMode && openedId === item.id}
-              selectionMode={selectionMode}
-              selected={selectedIds.has(item.id)}
-              onSelect={() => toggleSelection(item.id)}
-              onToggle={() => setOpenedId((current) => current === item.id ? null : item.id)}
-              onEdit={() => beginEdit(item)}
-            />
-          ))}
-        </div>
-      )}
+      </div>
 
       {editing && (
         <EditModal
@@ -249,10 +280,10 @@ const Inventory = () => {
   );
 };
 
-const Summary = ({ label, value }) => (
-  <div className="bg-white border border-orange-100 shadow-sm rounded-2xl px-4 py-3 min-w-28">
-    <p className="text-[11px] text-gray-400 font-bold">{label}</p>
-    <p className="text-base font-black text-[#5D4037] mt-0.5">{value}</p>
+const Summary = ({ label, value, unit }) => (
+  <div className="card min-w-32 px-5 py-3.5">
+    <p className="text-xs text-muted">{label}</p>
+    <p className="mt-0.5 text-xl font-bold text-ink">{value}<span className="ml-0.5 text-xs font-medium text-muted">{unit}</span></p>
   </div>
 );
 
@@ -273,41 +304,40 @@ const InventoryCard = ({ item, opened, selectionMode, selected, onSelect, onTogg
           else onToggle();
         }
       }}
-      className={`group relative aspect-square rounded-[26px] border-2 ${selected ? 'border-red-400 ring-4 ring-red-100' : style.ring} bg-gradient-to-br ${style.shell} p-4 shadow-sm hover:-translate-y-1 hover:shadow-xl focus:outline-none focus:ring-4 focus:ring-orange-200 transition-all cursor-pointer`}
+      className={`group card relative flex cursor-pointer flex-col p-3 outline-none transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-forest/20 ${selected ? 'border-forest ring-2 ring-forest' : ''} ${opened ? 'z-20' : 'hover:z-20 focus:z-20'}`}
       aria-label={selectionMode ? `${name} ${selected ? '선택 해제' : '선택'}` : `${name} 상세정보`}
       aria-pressed={selectionMode ? selected : undefined}
     >
       {selectionMode && (
-        <span className={`absolute right-3 top-3 z-20 flex h-7 w-7 items-center justify-center rounded-full border-2 text-sm font-black transition-colors ${selected ? 'border-red-500 bg-red-500 text-white' : 'border-gray-300 bg-white text-transparent'}`} aria-hidden="true">
-          ✓
+        <span className={`absolute right-5 top-5 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors ${selected ? 'border-forest bg-forest text-white' : 'border-line bg-paper text-transparent'}`} aria-hidden="true">
+          <Check size={14} strokeWidth={3} />
         </span>
       )}
-      <div className="h-full flex flex-col items-center justify-center text-center">
-        <div className="w-16 h-16 rounded-2xl bg-white/80 shadow-inner flex items-center justify-center mb-3">
-          <CategoryIcon category={category} />
+      <div className={`flex aspect-[5/4] items-center justify-center rounded-2xl ${style.tile}`}>
+        <CategoryIcon category={category} />
+      </div>
+      <div className="px-1 pb-1 pt-3">
+        <h2 className="line-clamp-2 min-h-[2.5em] text-sm font-semibold leading-tight text-ink">{name}</h2>
+        <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+          <span className="shrink-0 rounded-full bg-cream px-2 py-0.5 font-medium text-muted">{item.quantity ?? 1}{item.unit ?? '개'}</span>
+          <span className="truncate font-semibold text-ink">{totalPrice.toLocaleString()}원</span>
         </div>
-        <h2 className="w-full text-sm font-black text-[#4E342E] line-clamp-2 leading-tight">{name}</h2>
-        <span className="mt-2 px-2.5 py-1 bg-white/80 rounded-full text-xs font-black text-[#795548]">
-          × {item.quantity ?? 1}{item.unit ?? '개'}
-        </span>
       </div>
 
-      <div className={`absolute z-30 left-1/2 -translate-x-1/2 bottom-[calc(100%+10px)] w-64 bg-[#3E2723] text-white rounded-2xl p-4 shadow-2xl transition-all ${selectionMode ? 'hidden' : opened ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible translate-y-2 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus:opacity-100 group-focus:visible group-focus:translate-y-0'}`}>
-        <div className="absolute left-1/2 -bottom-2 -translate-x-1/2 w-4 h-4 bg-[#3E2723] rotate-45" />
-        <p className="text-sm font-black pr-2">{name}</p>
-        <p className="text-[11px] text-orange-200 mt-1">분류: {style.label}</p>
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 mt-4 text-xs">
+      <div className={`absolute bottom-[calc(100%+8px)] left-1/2 z-30 w-60 -translate-x-1/2 rounded-2xl bg-ink p-4 text-white shadow-lift transition-all ${selectionMode ? 'hidden' : opened ? 'visible translate-y-0 opacity-100' : 'invisible translate-y-1 opacity-0 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus:visible group-focus:translate-y-0 group-focus:opacity-100'}`}>
+        <div className="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 bg-ink" />
+        <p className="pr-2 text-sm font-semibold">{name}</p>
+        <p className="mt-0.5 text-[11px] text-lime">분류: {style.label}</p>
+        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
           <Detail label="영양 기준" value={item.food_name ?? '미등록'} wide />
           <Detail label="칼로리" value={`${Number(item.calories ?? 0).toLocaleString()} kcal`} />
           <Detail label="단가" value={`${Number(item.price ?? 0).toLocaleString()}원`} />
           <Detail label="수량" value={`${item.quantity ?? 1}${item.unit ?? '개'}`} />
           <Detail label="총액" value={`${totalPrice.toLocaleString()}원`} />
         </dl>
-        <div className="mt-4 relative z-10">
-          <button type="button" onClick={(event) => { event.stopPropagation(); onEdit(); }} className="w-full bg-white/15 hover:bg-white/25 rounded-lg py-2 flex items-center justify-center gap-1 font-bold text-xs">
-            <Pencil size={13} /> 수정
-          </button>
-        </div>
+        <button type="button" onClick={(event) => { event.stopPropagation(); onEdit(); }} className="relative z-10 mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-xs font-semibold hover:bg-white/20">
+          <Pencil size={13} /> 수정
+        </button>
       </div>
     </article>
   );
@@ -316,54 +346,58 @@ const InventoryCard = ({ item, opened, selectionMode, selected, onSelect, onTogg
 const Detail = ({ label, value, wide = false }) => (
   <div className={wide ? 'col-span-2' : ''}>
     <dt className="text-white/50">{label}</dt>
-    <dd className="font-bold truncate mt-0.5">{value}</dd>
+    <dd className="mt-0.5 truncate font-medium">{value}</dd>
   </div>
 );
 
 const EditModal = ({ value, onChange, onClose, onSubmit, isSaving }) => (
-  <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onMouseDown={onClose}>
-    <form onSubmit={onSubmit} onMouseDown={(event) => event.stopPropagation()} className="w-full max-w-md bg-white rounded-[28px] p-6 shadow-2xl">
-      <div className="flex items-center justify-between mb-5">
-        <h2 className="text-xl font-black text-[#4E342E]">식재료 정보 수정</h2>
-        <button type="button" onClick={onClose} aria-label="닫기" className="p-2 text-gray-400"><X size={20} /></button>
+  <div className="overlay" onMouseDown={onClose}>
+    <form onSubmit={onSubmit} onMouseDown={(event) => event.stopPropagation()} className="modal max-w-md p-6" aria-labelledby="edit-title">
+      <div className="mb-5 flex items-center justify-between">
+        <h2 id="edit-title" className="text-lg font-bold">식재료 정보 수정</h2>
+        <button type="button" onClick={onClose} aria-label="닫기" className="icon-btn"><X size={20} /></button>
       </div>
-      <label className="block text-xs font-black text-gray-500 mb-1">실제 상품명</label>
-      <input required value={value.original_name} onChange={(event) => onChange({ ...value, original_name: event.target.value })} className="w-full border border-orange-200 rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-orange-200 mb-4" />
-      <div className="grid grid-cols-2 gap-3">
-        <label className="col-span-2 block text-xs font-black text-gray-500">
-          식재료 분류
+      <div className="space-y-4">
+        <label className="block">
+          <span className="field-label">실제 상품명</span>
+          <input required value={value.original_name} onChange={(event) => onChange({ ...value, original_name: event.target.value })} className="input" />
+        </label>
+        <label className="block">
+          <span className="field-label">식재료 분류</span>
           <select
             value={value.food_category}
             onChange={(event) => onChange({ ...value, food_category: event.target.value })}
-            className="w-full mt-1 border border-orange-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-200"
+            className="input"
           >
             {FOOD_CATEGORIES.filter((item) => item.key !== 'all').map((item) => (
               <option key={item.key} value={item.key}>{item.label}</option>
             ))}
           </select>
         </label>
-        <EditField label="단가" type="number" value={value.price} onChange={(price) => onChange({ ...value, price })} />
-        <EditField label="총액" type="number" value={value.total_price} onChange={(total_price) => onChange({ ...value, total_price })} />
-        <EditField label="수량" type="number" value={value.quantity} onChange={(quantity) => onChange({ ...value, quantity })} />
-        <EditField label="단위" value={value.unit} onChange={(unit) => onChange({ ...value, unit })} />
+        <div className="grid grid-cols-2 gap-3">
+          <EditField label="단가" type="number" value={value.price} onChange={(price) => onChange({ ...value, price })} />
+          <EditField label="총액" type="number" value={value.total_price} onChange={(total_price) => onChange({ ...value, total_price })} />
+          <EditField label="수량" type="number" value={value.quantity} onChange={(quantity) => onChange({ ...value, quantity })} />
+          <EditField label="단위" value={value.unit} onChange={(unit) => onChange({ ...value, unit })} />
+        </div>
       </div>
-      <button disabled={isSaving} className="w-full mt-5 py-3 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 text-white font-black flex items-center justify-center gap-2">
-        {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} 저장
+      <button disabled={isSaving} className="btn btn-primary mt-6 w-full py-3">
+        {isSaving ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />} 저장
       </button>
     </form>
   </div>
 );
 
 const EditField = ({ label, value, onChange, type = 'text' }) => (
-  <label className="block text-xs font-black text-gray-500">
-    {label}
+  <label className="block">
+    <span className="field-label">{label}</span>
     <input
       required
       min={type === 'number' ? 0 : undefined}
       type={type}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="w-full mt-1 border border-orange-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-200"
+      className="input"
     />
   </label>
 );
