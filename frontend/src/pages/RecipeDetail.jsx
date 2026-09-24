@@ -26,6 +26,7 @@ const RecipeDetail = () => {
   const [editCommentText, setEditCommentText] = useState('');
   const [changingCommentId, setChangingCommentId] = useState(null);
   const commentPending = useRef(false); // 버튼과 Enter가 연속 실행되어도 한 번만 요청합니다.
+  const detailRequest = useRef(null); // 같은 진입의 StrictMode 재실행은 동일한 요청을 공유합니다.
   const pageVersion = useRef(0); // 이전 게시글의 늦은 응답을 구분합니다.
 
   // 게시글 단위 별점
@@ -57,7 +58,13 @@ const RecipeDetail = () => {
       setIsRating(false);
       commentPending.current = false;
       try {
-        const data = await getPost(id);
+        // cleanup에서 요청을 지우지 않습니다. StrictMode의 재실행도 같은 응답을
+        // 구독하되, 아래 pageVersion 검사로 현재 화면만 갱신합니다.
+        // 실제 재진입은 새 ref를 사용하고, 게시글 변경/재시도는 새 요청을 만듭니다.
+        if (detailRequest.current?.id !== id || detailRequest.current?.retryCount !== retryCount) {
+          detailRequest.current = { id, retryCount, promise: getPost(id) };
+        }
+        const data = await detailRequest.current.promise;
         if (pageVersion.current !== version) return;
         setPost(data);
         setCommentList([...(data?.comments ?? [])]);
