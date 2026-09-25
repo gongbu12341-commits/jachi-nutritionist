@@ -58,15 +58,17 @@ def reset_password(payload: schemas.ResetPasswordRequest, db: Session = Depends(
 
 
 @router.get("/users/{user_id}")
-def get_user(user_id: int, db: Session = Depends(get_db)):
-    user = crud.get_user_by_id(db, user_id)
-    if user is None:
-        return JSONResponse(status_code=404, content={"error": "회원을 찾을 수 없습니다."})
+def get_user(user_id: int, current_user=Depends(get_current_user)):
+    # 이메일이 포함되므로 본인만 조회할 수 있다.
+    if current_user is None:
+        return JSONResponse(status_code=401, content={"error": "로그인이 필요합니다."})
+    if current_user.user_id != user_id:
+        return JSONResponse(status_code=403, content={"error": "본인 정보만 조회할 수 있습니다."})
     result = {
-        "user_id": user.user_id,
-        "user_name": user.user_name,
-        "user_email": user.user_email,
-        "created_at": str(user.created_at),
+        "user_id": current_user.user_id,
+        "user_name": current_user.user_name,
+        "user_email": current_user.user_email,
+        "created_at": str(current_user.created_at),
     }
     return result
 

@@ -20,7 +20,7 @@ const UploadCard = ({ onSaveIngredients, onAnalyzed }) => {
     }
   };
 
-  // 파일을 서버로 보내 OCR 분석 (POST /api/ocr/analyze)
+  // 파일을 서버로 보내 영수증 분석 (POST /api/ocr/analyze)
   //    응답: { ocr_id, items: [...] } - OCR_record 생성 후 Inventory 후보 목록 반환
   const analyzeFile = async (file) => {
     setIsUploading(true);

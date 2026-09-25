@@ -1,147 +1,251 @@
 # 자취영양사
 
-영수증을 OCR로 분석해 식재료와 영양 정보를 등록하고, 보유 식재료의 누적 영양소와 커뮤니티 레시피를 관리하는 웹 앱입니다.
+영수증 사진을 찍으면 식재료가 자동으로 등록되고, 보유 재료의 영양 정보와 커뮤니티 레시피를 함께 관리하는 웹 앱입니다.
 
-- 프론트엔드: React 19, Vite, Tailwind CSS
-- 백엔드: FastAPI, SQLAlchemy, MySQL
-- OCR: EasyOCR, OpenCV
+| 영역 | 기술 |
+|------|------|
+| 프론트엔드 | React 19, Vite, Tailwind CSS |
+| 백엔드 | FastAPI, SQLAlchemy, MySQL 8 |
+| 영수증 분석 | Claude 이미지 인식 (API 키가 없으면 EasyOCR로 동작) |
+
+---
 
 ## 프로젝트 구조
 
 ```text
 jachi-nutritionist/
-├── backend/
+├── backend/                         # FastAPI 서버
 │   ├── app/
-│   │   ├── routers/           # 인증, 식재료함, OCR API
-│   │   ├── main.py            # FastAPI 앱과 커뮤니티 API
-│   │   ├── database.py        # DB 세션과 연결 풀
-│   │   ├── security.py        # 비밀번호 해시와 JWT 인증
-│   │   └── ingredients_data.json
-│   ├── .env.example
-│   └── requirements.txt
+│   │   ├── main.py                  # 앱 시작점 + 커뮤니티(게시글·댓글·좋아요·별점) API
+│   │   ├── routers/
+│   │   │   ├── auth.py              # 회원가입·로그인·비밀번호 찾기·회원 정보
+│   │   │   ├── inventory.py         # 식재료함 조회·저장·수정·삭제
+│   │   │   └── ocr.py               # 영수증 분석, 분석 내역
+│   │   ├── receipt_ai.py            # Claude로 영수증 읽기 (기본 분석 엔진)
+│   │   ├── ocr.py                   # EasyOCR 영수증 파서 (API 키 없을 때 예비용)
+│   │   ├── food_categories.py       # 재료 이름 → 채소·육류 등 대분류
+│   │   ├── database.py              # DB 연결 (.env 사용)
+│   │   ├── security.py / deps.py    # 비밀번호 해시, JWT 인증
+│   │   ├── models.py / crud.py      # 회원 테이블 ORM
+│   │   ├── schemas.py               # 요청·응답 데이터 형식
+│   │   └── ingredients_data.json    # 식품 영양 사전 원본 (시드용)
+│   ├── tests/                       # pytest (DB 없이 실행 가능)
+│   ├── docs/api-spec.html           # API 명세 문서
+│   ├── .env.example                 # 환경 변수 견본 → .env로 복사해서 사용
+│   ├── requirements.txt             # 실행용 패키지
+│   └── requirements-dev.txt         # + 테스트·린트 도구
+│
+├── frontend/                        # React 앱
+│   └── src/
+│       ├── main.jsx / App.jsx       # 시작점, 라우팅
+│       ├── api/api.js               # 백엔드 호출 함수 모음
+│       ├── pages/                   # 화면 단위 (Home, Inventory, CommunityBoard, Login ...)
+│       ├── components/              # 재사용 컴포넌트 (Navbar, UploadCard, OcrResult ...)
+│       ├── context/ · hooks/        # 공통 알림창, 로그인 확인
+│       ├── utils/                   # 식재료 분류·아이콘, 레시피 매칭 등
+│       └── index.css                # 색상 토큰, 공통 스타일
+│
 ├── db/
-│   ├── jachi_nutritionist_schema.sql
-│   ├── migration_postform.sql # 기존 DB 업그레이드 전용
-│   ├── migration_inventory_v2.sql # 식재료함 v2 업그레이드 전용
-│   ├── migration_inventory_category.sql # 대표 아이콘 분류 추가
-│   ├── migration_ocr_history.sql # 영수증 분석 내역 요약값 추가
-│   ├── migration_ocr_store.sql # 영수증 매장명 저장 필드 추가
-│   └── seed_food_dictionary.py
-└── frontend/
-    ├── src/
-    ├── package.json
-    └── package-lock.json
+│   ├── jachi_nutritionist_schema.sql  # 전체 스키마 (새로 설치할 때 이것만 실행)
+│   ├── seed_food_dictionary.py        # 식품 사전 데이터 적재
+│   └── migration_*.sql                # 기존 DB 업그레이드용 (신규 설치엔 불필요)
+│
+├── README.md                        # 이 문서
+└── TESTING.md                       # Windows 실행·기능 검증 체크리스트
 ```
 
-## 처음 실행하기
+---
 
-Python 3.11 이상, Node.js 20 이상, MySQL 8 이상을 권장합니다.
+## 로컬에서 처음 실행하기
 
-```bash
-# 1. 데이터베이스 생성
-mysql -u root -p < db/jachi_nutritionist_schema.sql
+아래 명령은 모두 **Windows PowerShell**, **프로젝트 루트**(`jachi-nutritionist/`) 기준입니다.
+macOS/Linux는 각 단계의 참고 줄을 보세요.
 
-# 2. 백엔드 설정과 의존성 설치
-cp backend/.env.example backend/.env
+### 0. 준비물
+
+| 항목 | 버전 | 확인 |
+|------|------|------|
+| Git | 최신 | `git --version` |
+| Python | 3.11 이상 | `python --version` |
+| Node.js | 20 이상 | `node --version` |
+| MySQL | 8 이상 | `mysql --version` |
+
+> `mysql`이 인식되지 않으면 MySQL의 `bin` 폴더를 PATH에 추가하세요.
+> 예: `$env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"`
+
+### 1. 코드 받기
+
+```powershell
+git clone <저장소 주소>
+cd jachi-nutritionist
+```
+
+### 2. 데이터베이스 만들기
+
+```powershell
+cmd /c "mysql -u root -p --default-character-set=utf8mb4 < db/jachi_nutritionist_schema.sql"
+```
+
+> PowerShell은 `<`를 지원하지 않아서 `cmd /c`로 감쌉니다.
+> macOS/Linux: `mysql -u root -p --default-character-set=utf8mb4 < db/jachi_nutritionist_schema.sql`
+
+`jachi_nutritionist` DB와 테이블 9개가 생성됩니다.
+
+### 3. 백엔드 환경 변수
+
+```powershell
+copy backend\.env.example backend\.env
+```
+
+`backend/.env`를 열어 자기 PC에 맞게 채웁니다.
+
+| 변수 | 설명 |
+|------|------|
+| `DB_PASSWORD` | 내 MySQL root 비밀번호 |
+| `SECRET_KEY` | 아무 긴 문자열 (로그인 토큰 서명용) |
+| `ANTHROPIC_API_KEY` | 영수증 분석용 Claude API 키 ([Anthropic Console](https://console.anthropic.com)에서 발급). 비워 두면 EasyOCR로 동작 (느리고 부정확) |
+| `ALLOWED_ORIGINS` | 프론트 주소. 기본값 그대로 두면 됩니다 |
+
+> `.env`는 Git에 올라가지 않습니다. API 키를 코드나 커밋에 절대 넣지 마세요.
+
+### 4. 백엔드 패키지 설치
+
+```powershell
 python -m venv .venv
-source .venv/bin/activate       # Windows: .venv\Scripts\activate
-pip install -r backend/requirements.txt
+.venv\Scripts\activate
+$env:PYTHONUTF8=1
+pip install -r backend/requirements-dev.txt
+```
 
-# 3. 식품 사전 적재
+> macOS/Linux: `source .venv/bin/activate` (`PYTHONUTF8` 줄은 생략)
+>
+> - 프롬프트 앞에 `(.venv)`가 보이면 가상환경이 켜진 것입니다. **새 터미널을 열 때마다** `activate`를 다시 실행하세요.
+> - `PYTHONUTF8=1`은 한글 주석 때문에 생기는 `cp949` 오류를 막아 줍니다.
+> - EasyOCR(PyTorch) 때문에 처음 설치는 몇 분 걸립니다.
+
+### 5. 식품 사전 넣기
+
+```powershell
 python db/seed_food_dictionary.py
+```
 
-# 4. 프론트엔드 의존성 설치
+영수증 품목에 칼로리·탄단지를 붙이려면 꼭 필요합니다. (약 3천 건)
+
+### 6. 프론트엔드 패키지 설치
+
+```powershell
 cd frontend
 npm ci
+cd ..
 ```
 
-`backend/.env`의 DB 접속 정보와 `SECRET_KEY`를 실행 환경에 맞게 변경하세요. 프론트엔드를 다른 주소에서 실행하면 `ALLOWED_ORIGINS`에도 해당 주소를 추가합니다. API 주소를 바꿀 때는 프론트엔드 환경 변수 `VITE_API_BASE_URL`을 설정합니다.
+### 7. 서버 실행 (터미널 2개)
 
-## 개발 서버
+**터미널 1 — 백엔드**
 
-터미널 두 개에서 각각 실행합니다.
-
-```bash
-# 프로젝트 루트 기준
+```powershell
+.venv\Scripts\activate
 cd backend
 uvicorn app.main:app --reload
 ```
 
-```bash
+**터미널 2 — 프론트엔드**
+
+```powershell
 cd frontend
 npm run dev
 ```
 
-- 프론트엔드: `http://localhost:5173`
-- 백엔드: `http://127.0.0.1:8000`
-- API 문서: `http://127.0.0.1:8000/docs`
+| 주소 | 내용 |
+|------|------|
+| http://localhost:5173 | 웹 앱 |
+| http://127.0.0.1:8000/docs | API 문서 (직접 호출해 볼 수 있음) |
 
-## 검사
+브라우저에서 회원가입 → 로그인 → 영수증 업로드까지 되면 설치 완료입니다.
+기능별 확인 목록은 [TESTING.md](TESTING.md)를 참고하세요.
 
-```bash
+---
+
+## 매일 작업할 때
+
+```powershell
+# 1. 최신 코드 받기 (작업 브랜치에서)
+git pull origin main
+
+# 2. 패키지가 바뀌었을 수 있으니 한 번씩
+.venv\Scripts\activate
+$env:PYTHONUTF8=1
 pip install -r backend/requirements-dev.txt
+cd frontend; npm ci; cd ..
 
+# 3. db/ 에 새 migration_*.sql 이 생겼다면 아래 "기존 DB 업그레이드" 참고
+
+# 4. 서버 실행 (위 7단계)
+```
+
+### 올리기 전 검사
+
+PR을 올리기 전에 아래가 모두 통과하는지 확인해 주세요.
+
+```powershell
+# 백엔드 (프로젝트 루트에서, 가상환경 켠 상태)
+ruff check backend db
+cd backend; python -m pytest -q; cd ..
+
+# 프론트엔드
 cd frontend
 npm run lint
 npm run build
-
 cd ..
-python -m compileall -q backend db
-
-cd backend
-python -m pytest -q tests
 ```
 
-MySQL을 연결한 통합 검증은 스키마와 식품 사전을 적재한 뒤 수행해야 합니다.
+---
 
-## 기존 데이터베이스 업그레이드
+## 기존 DB 업그레이드
 
-이미 이전 스키마로 만든 DB만 다음 마이그레이션을 실행합니다. 신규 설치에는 필요하지 않습니다.
+**새로 설치했다면 건너뛰세요.** 스키마 파일에 모든 변경이 이미 들어 있습니다.
 
-```bash
-mysql -u root -p jachi_nutritionist < db/migration_postform.sql
+예전에 만든 DB를 계속 쓰는 경우, 아직 적용하지 않은 파일만 **위에서부터 순서대로** 한 번씩 실행합니다.
+
+| 순서 | 파일 | 내용 |
+|------|------|------|
+| 1 | `migration_postform.sql` | 게시글 칼로리·재료 필드 |
+| 2 | `migration_inventory_v2.sql` | 식재료 실제 상품명·단가·총액 분리 |
+| 3 | `migration_inventory_category.sql` | 식재료 대분류(아이콘용) |
+| 4 | `migration_ocr_history.sql` | 영수증 분석 내역 요약 |
+| 5 | `migration_ocr_store.sql` | 분석 내역 매장명 |
+| 6 | `migration_ocr_detail.sql` | 분석 당시 품목 목록 보관 |
+| 7 | `migration_recipe_detail.sql` | 레시피 상세(분량·조리 순서·도구) |
+
+```powershell
+cmd /c "mysql -u root -p --default-character-set=utf8mb4 jachi_nutritionist < db/migration_ocr_detail.sql"
 ```
 
-식재료함 v2 이전에 만든 DB라면 다음 파일도 한 번 실행합니다.
+잘 모르겠으면 DB를 지우고 2·5단계를 다시 하는 게 가장 간단합니다. (저장한 데이터는 사라집니다)
 
-```bash
-mysql --default-character-set=utf8mb4 -u root -p jachi_nutritionist < db/migration_inventory_v2.sql
+```powershell
+mysql -u root -p -e "DROP DATABASE jachi_nutritionist;"
 ```
 
-식재료함 카드의 카테고리 대표 아이콘을 적용하려면 다음 파일도 한 번 실행합니다.
+---
 
-```bash
-mysql --default-character-set=utf8mb4 -u root -p jachi_nutritionist < db/migration_inventory_category.sql
-```
+## 영수증 분석 방식
 
-식재료는 채소·과일·육류·해산물·유제품/달걀·곡류·음료·기타로 자동 분류됩니다. 자동 분류가 맞지 않으면 식재료 카드의 `수정`에서 분류를 직접 바꿀 수 있으며 이후에는 선택한 분류가 유지됩니다.
+- **Claude (기본)** — `ANTHROPIC_API_KEY`가 설정되어 있으면 영수증 사진을 Claude에 보내 재료명·수량·단가·금액·분류를 받아옵니다. 흐린 글자도 문맥으로 보정하고(`껏잎` → `깻잎`), 용량·가격 표기는 이름에서 뺍니다. 사용할 모델은 `.env`의 `ANTHROPIC_MODEL`로 바꿀 수 있습니다.
+- **EasyOCR (예비)** — 키가 없으면 로컬 OCR로 동작합니다. 인터넷·비용이 필요 없지만 느리고 이름 인식이 부정확합니다.
 
-메인 화면에 영수증 분석 내역을 표시하려면 다음 파일도 한 번 실행합니다.
+어느 방식이든 저장 전에 결과 화면에서 품목을 확인하세요. 잘못 들어간 식재료는 식재료함에서 카드를 눌러 수정할 수 있습니다.
 
-```bash
-mysql --default-character-set=utf8mb4 -u root -p jachi_nutritionist < db/migration_ocr_history.sql
-```
+---
 
-영수증 분석 내역에 OCR로 읽은 매장명을 표시하려면 다음 파일도 한 번 실행합니다.
+## 자주 나는 오류
 
-```bash
-mysql --default-character-set=utf8mb4 -u root -p jachi_nutritionist < db/migration_ocr_store.sql
-```
-
-## OCR 처리 방식
-
-OCR은 조명과 종이 그림자에 대응하도록 회색조·적응형 이진화 두 방식으로 읽은 뒤 더 일관된 결과를 선택합니다. 상품 표 헤더가 있으면 해당 구간을 사용하고, 헤더가 없으면 연속된 상품 행 후보를 점수화합니다. 단가 × 수량과 합계의 관계 및 영수증 전체 합계도 결과 선택에 반영합니다. 브랜드·맛·포장 용량은 식품 사전 검색 전에 정규화됩니다.
-
-모든 영수증 서식과 손상 상태를 완벽하게 자동 판독할 수는 없습니다. 흐리거나 잘린 사진에서는 잘못된 값을 억지로 저장하는 대신 일부 행이 제외될 수 있으므로, 저장 전 분석 결과를 확인하는 것을 권장합니다.
-
-## 영수증 분석 상세 조회
-분석 내역을 클릭하면 당시 상품 목록과 수량·단가·금액을 확인할 수 있습니다.
-신규 분석 결과는 식재료함 수정·삭제와 독립적으로 보관됩니다.
-기존 기록은 남아 있는 식재료를 조회하며, 원본 결과가 아니라는 안내를 표시합니다.
-
-기존 DB에서는 아래 SQL을 한 번 실행한 뒤 백엔드를 재시작하세요.
-```cmd
-mysql --default-character-set=utf8mb4 -u root -p jachi_nutritionist < db\migration_ocr_detail.sql
-```
-
-상세 창 하단의 **분석 내역 삭제**에서 확인 후 내역을 삭제할 수 있습니다. 저장된 식재료는 유지되며, 이번 삭제 기능에 추가 DB 마이그레이션은 없습니다.
+| 증상 | 해결 |
+|------|------|
+| `UnicodeDecodeError: 'cp949'` (pip 설치 중) | `$env:PYTHONUTF8=1` 후 다시 설치 |
+| `'<' 연산자는 나중에 사용하도록 예약되어 있습니다` | `mysql ... < 파일` 명령을 `cmd /c "..."`로 감싸기 |
+| 백엔드 시작 시 `[경고] DB 초기화(create_all) 실패` | MySQL 실행 여부, `.env`의 `DB_PASSWORD` 확인 |
+| 프론트에서 요청이 전부 실패 (CORS) | 프론트 주소가 `.env`의 `ALLOWED_ORIGINS`에 있는지 확인 |
+| 영수증 분석이 몇 분씩 걸림 | `ANTHROPIC_API_KEY`가 비어 있어 EasyOCR로 동작 중. 키 설정 후 백엔드 재시작 |
+| 영수증 분석 시 "API 키가 올바르지 않습니다" | `.env`의 키 확인 후 백엔드 재시작 |
+| 서버 재시작 후 로그인이 풀림 | `.env`에 `SECRET_KEY` 설정 |

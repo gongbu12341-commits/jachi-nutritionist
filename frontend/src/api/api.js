@@ -63,7 +63,9 @@ export async function login({ user_email, user_password }) {
   const payload = decodeToken(data.token);
   const userId = payload.sub;
 
-  const userResponse = await fetch(`${API_BASE}/api/users/${userId}`);
+  const userResponse = await fetch(`${API_BASE}/api/users/${userId}`, {
+    headers: { Authorization: `Bearer ${data.token}` },
+  });
   const userData = await userResponse.json();
 
   if (!userResponse.ok) {
@@ -234,21 +236,6 @@ export async function updateInventoryItem(itemId, fields) {
 
   const data = await response.json();
   if (!response.ok) throw new Error(getErrorMessage(data, '식재료 수정에 실패했습니다.'));
-  return data;
-}
-
-// DELETE /api/inventory/delete/{id} → { deleted, id }
-export async function deleteInventoryItem(itemId) {
-  const headers = authHeaders();
-  if (!headers) throw new Error('로그인이 필요합니다.');
-
-  const response = await fetch(`${API_BASE}/api/inventory/delete/${itemId}`, {
-    method: 'DELETE',
-    headers,
-  });
-
-  const data = await response.json();
-  if (!response.ok) throw new Error(getErrorMessage(data, '식재료 삭제에 실패했습니다.'));
   return data;
 }
 
@@ -424,7 +411,7 @@ export async function toggleLike(postId) {
   return requestBoard(`/posts/${postId}/like`, { method: 'POST', headers: boardHeaders() });
 }
 
-// POST /api/ocr/analyze : 영수증 이미지를 백엔드로 보내 실제 OCR 분석을 받는다.
+// POST /api/ocr/analyze : 영수증 이미지를 백엔드로 보내 분석 결과(재료·가격·분류·영양소)를 받는다.
 //   응답: { ocr_id, items: [...] }  (Inventory + Food_dictionary 조인 형태)
 //   OCR은 이 앱의 핵심 기능이므로 mock을 두지 않는다.
 //   백엔드/OCR 엔진이 준비되지 않으면 에러를 그대로 올려 호출부(UploadCard)가 안내하게 한다.

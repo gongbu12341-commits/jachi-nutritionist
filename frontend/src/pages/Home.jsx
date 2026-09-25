@@ -75,6 +75,7 @@ const Dashboard = ({ user }) => {
           total_price: item.total_price ?? item.price ?? null,
           quantity: item.quantity ?? 1,
           unit: item.unit ?? '개',
+          food_category: item.food_category ?? null,
         })),
         ocrId ?? null,
       );

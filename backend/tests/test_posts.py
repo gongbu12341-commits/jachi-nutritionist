@@ -3,10 +3,9 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import HTTPException
-
 from app import main
 from app.main import PostCreate, RecipeDetail, RecipeIngredient, _clean_post
+from fastapi import HTTPException
 
 USER = SimpleNamespace(user_id=7)
 
@@ -103,7 +102,7 @@ def test_delete_post_rejects_other_or_missing_post(monkeypatch, owner_row, statu
 
 
 def test_update_post_rejects_other_users_post(monkeypatch):
-    conn, cur = connection(monkeypatch, {"user_id": 8})
+    _conn, cur = connection(monkeypatch, {"user_id": 8})
 
     with pytest.raises(HTTPException) as error:
         main.update_post(3, recipe_payload(), USER)

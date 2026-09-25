@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ListChecks, Loader2, Package, Pencil, Save, Search, Trash2, X } from 'lucide-react';
 
@@ -100,6 +100,24 @@ const Inventory = () => {
       setItems((current) => current.filter((entry) => !selectedIds.has(entry.id)));
       setOpenedId(null);
       closeSelectionMode();
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const detailItem = openedId == null ? null : items.find((item) => item.id === openedId);
+  const closeDetail = useCallback(() => setOpenedId(null), []);
+
+  const handleDeleteOne = async (item) => {
+    const accepted = await confirm(`'${getInventoryItemName(item)}'을(를) 삭제할까요? 삭제 후에는 되돌릴 수 없습니다.`);
+    if (!accepted) return;
+    setIsDeleting(true);
+    try {
+      await deleteInventoryItems([item.id]);
+      setItems((current) => current.filter((entry) => entry.id !== item.id));
+      setOpenedId(null);
     } catch (error) {
       notify(error.message);
     } finally {
@@ -254,18 +272,26 @@ const Inventory = () => {
                 <InventoryCard
                   key={item.id}
                   item={item}
-                  opened={!selectionMode && openedId === item.id}
                   selectionMode={selectionMode}
                   selected={selectedIds.has(item.id)}
                   onSelect={() => toggleSelection(item.id)}
-                  onToggle={() => setOpenedId((current) => current === item.id ? null : item.id)}
-                  onEdit={() => beginEdit(item)}
+                  onOpen={() => setOpenedId(item.id)}
                 />
               ))}
             </div>
           )}
         </div>
       </div>
+
+      {detailItem && !editing && (
+        <DetailModal
+          item={detailItem}
+          onClose={closeDetail}
+          onEdit={() => beginEdit(detailItem)}
+          onDelete={() => handleDeleteOne(detailItem)}
+          isDeleting={isDeleting}
+        />
+      )}
 
       {editing && (
         <EditModal
@@ -287,7 +313,7 @@ const Summary = ({ label, value, unit }) => (
   </div>
 );
 
-const InventoryCard = ({ item, opened, selectionMode, selected, onSelect, onToggle, onEdit }) => {
+const InventoryCard = ({ item, selectionMode, selected, onSelect, onOpen }) => {
   const category = getFoodCategory(item);
   const style = CATEGORY_STYLE[category];
   const name = getInventoryItemName(item);
@@ -296,17 +322,18 @@ const InventoryCard = ({ item, opened, selectionMode, selected, onSelect, onTogg
   return (
     <article
       tabIndex={0}
-      onClick={selectionMode ? onSelect : onToggle}
+      onClick={selectionMode ? onSelect : onOpen}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           if (selectionMode) onSelect();
-          else onToggle();
+          else onOpen();
         }
       }}
-      className={`group card relative flex cursor-pointer flex-col p-3 outline-none transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-forest/20 ${selected ? 'border-forest ring-2 ring-forest' : ''} ${opened ? 'z-20' : 'hover:z-20 focus:z-20'}`}
-      aria-label={selectionMode ? `${name} ${selected ? '선택 해제' : '선택'}` : `${name} 상세정보`}
+      className={`group card relative flex cursor-pointer flex-col p-3 outline-none transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-forest/20 ${selected ? 'border-forest ring-2 ring-forest' : ''}`}
+      aria-label={selectionMode ? `${name} ${selected ? '선택 해제' : '선택'}` : `${name} 상세정보 보기`}
       aria-pressed={selectionMode ? selected : undefined}
+      aria-haspopup={selectionMode ? undefined : 'dialog'}
     >
       {selectionMode && (
         <span className={`absolute right-5 top-5 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors ${selected ? 'border-forest bg-forest text-white' : 'border-line bg-paper text-transparent'}`} aria-hidden="true">
@@ -314,7 +341,7 @@ const InventoryCard = ({ item, opened, selectionMode, selected, onSelect, onTogg
         </span>
       )}
       <div className={`flex aspect-[5/4] items-center justify-center rounded-2xl ${style.tile}`}>
-        <FoodIcon name={name} fallbackName={item.food_name} category={category} size={46} className="drop-shadow-sm transition-transform duration-200 group-hover:scale-110" />
+        <FoodIcon category={category} size={46} className="drop-shadow-sm transition-transform duration-200 group-hover:scale-110" />
       </div>
       <div className="px-1 pb-1 pt-3">
         <h2 className="line-clamp-2 min-h-[2.5em] text-sm font-semibold leading-tight text-ink">{name}</h2>
@@ -323,30 +350,79 @@ const InventoryCard = ({ item, opened, selectionMode, selected, onSelect, onTogg
           <span className="truncate font-semibold text-ink">{totalPrice.toLocaleString()}원</span>
         </div>
       </div>
-
-      <div className={`absolute bottom-[calc(100%+8px)] left-1/2 z-30 w-60 -translate-x-1/2 rounded-2xl bg-ink p-4 text-white shadow-lift transition-all ${selectionMode ? 'hidden' : opened ? 'visible translate-y-0 opacity-100' : 'invisible translate-y-1 opacity-0 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus:visible group-focus:translate-y-0 group-focus:opacity-100'}`}>
-        <div className="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 bg-ink" />
-        <p className="pr-2 text-sm font-semibold">{name}</p>
-        <p className="mt-0.5 text-[11px] text-lime">분류: {style.label}</p>
-        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-          <Detail label="영양 기준" value={item.food_name ?? '미등록'} wide />
-          <Detail label="칼로리" value={`${Number(item.calories ?? 0).toLocaleString()} kcal`} />
-          <Detail label="단가" value={`${Number(item.price ?? 0).toLocaleString()}원`} />
-          <Detail label="수량" value={`${item.quantity ?? 1}${item.unit ?? '개'}`} />
-          <Detail label="총액" value={`${totalPrice.toLocaleString()}원`} />
-        </dl>
-        <button type="button" onClick={(event) => { event.stopPropagation(); onEdit(); }} className="relative z-10 mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-xs font-semibold hover:bg-white/20">
-          <Pencil size={13} /> 수정
-        </button>
-      </div>
     </article>
   );
 };
 
-const Detail = ({ label, value, wide = false }) => (
-  <div className={wide ? 'col-span-2' : ''}>
-    <dt className="text-white/50">{label}</dt>
-    <dd className="mt-0.5 truncate font-medium">{value}</dd>
+// 카드를 누르면 뜨는 상세보기. 구매 정보와 영양 정보만 보여 주고, 여기서 바로 수정·삭제한다.
+const DetailModal = ({ item, onClose, onEdit, onDelete, isDeleting }) => {
+  const category = getFoodCategory(item);
+  const style = CATEGORY_STYLE[category];
+  const name = getInventoryItemName(item);
+  const hasNutrition = item.calories != null;
+  const formatWon = (value) => `${Number(value ?? 0).toLocaleString()}원`;
+  const formatGram = (value) => `${Number(value ?? 0).toLocaleString()}g`;
+
+  useEffect(() => {
+    const closeOnEscape = (event) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [onClose]);
+
+  return (
+    <div className="overlay" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-labelledby="detail-title" onMouseDown={(event) => event.stopPropagation()} className="modal max-w-sm p-6">
+        <div className="flex items-start gap-4">
+          <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl ${style.tile}`}>
+            <FoodIcon category={category} size={32} />
+          </div>
+          <div className="min-w-0 flex-1 pt-1">
+            <h2 id="detail-title" className="break-words text-lg font-bold leading-snug text-ink">{name}</h2>
+            <span className="mt-1.5 inline-block rounded-full bg-cream px-2.5 py-0.5 text-xs font-medium text-muted">{style.label}</span>
+          </div>
+          <button type="button" onClick={onClose} aria-label="닫기" className="icon-btn -mr-2 -mt-2" autoFocus><X size={20} /></button>
+        </div>
+
+        <section className="mt-6">
+          <h3 className="text-xs font-semibold text-muted">구매 정보</h3>
+          <dl className="mt-2 grid grid-cols-3 gap-2">
+            <Stat label="수량" value={`${item.quantity ?? 1}${item.unit ?? '개'}`} />
+            <Stat label="단가" value={formatWon(item.price)} />
+            <Stat label="총액" value={formatWon(item.total_price ?? item.price)} />
+          </dl>
+        </section>
+
+        <section className="mt-5">
+          <h3 className="text-xs font-semibold text-muted">영양 정보 <span className="font-normal">(100g 기준)</span></h3>
+          {hasNutrition ? (
+            <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Stat label="칼로리" value={`${Number(item.calories).toLocaleString()}kcal`} accent />
+              <Stat label="탄수화물" value={formatGram(item.carbs)} />
+              <Stat label="단백질" value={formatGram(item.protein)} />
+              <Stat label="지방" value={formatGram(item.fat)} />
+            </dl>
+          ) : (
+            <p className="mt-2 rounded-2xl bg-cream px-4 py-3 text-sm text-muted">음식 사전에 없는 재료라 영양 정보가 없어요.</p>
+          )}
+        </section>
+
+        <div className="mt-6 flex gap-2">
+          <button type="button" onClick={onDelete} disabled={isDeleting} className="btn btn-secondary flex-1 py-3 text-danger">
+            {isDeleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} 삭제
+          </button>
+          <button type="button" onClick={onEdit} className="btn btn-primary flex-[2] py-3">
+            <Pencil size={16} /> 수정
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const Stat = ({ label, value, accent = false }) => (
+  <div className={`min-w-0 rounded-2xl px-3 py-2.5 ${accent ? 'bg-peach-soft' : 'bg-cream'}`}>
+    <dt className="text-xs text-muted">{label}</dt>
+    <dd className={`mt-0.5 truncate text-sm font-semibold ${accent ? 'text-terra' : 'text-ink'}`} title={value}>{value}</dd>
   </div>
 );
 

@@ -466,7 +466,3 @@ def parse_receipt_details(image_path: str) -> dict:
             except OSError:
                 pass
 
-
-def parse_receipt(image_path: str) -> list[dict]:
-    """기존 호출부와 테스트 호환을 위해 상품 목록만 반환한다."""
-    return parse_receipt_details(image_path)["items"]

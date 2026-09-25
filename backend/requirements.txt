@@ -16,3 +16,6 @@ python-dotenv
 # OCR 기능. 로딩에 실패하면 OCR API만 503을 반환한다.
 easyocr
 opencv-python-headless
+
+# 영수증 분석 AI (ANTHROPIC_API_KEY가 있으면 EasyOCR 대신 사용)
+anthropic

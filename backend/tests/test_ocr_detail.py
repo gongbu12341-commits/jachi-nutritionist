@@ -2,9 +2,8 @@ import json
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import HTTPException
-
 from app.routers import ocr
+from fastapi import HTTPException
 
 
 def connection(monkeypatch, snapshot):

@@ -157,29 +157,3 @@ def delete_selected_inventory(
         cur.close()
         conn.close()
     return {"deleted_count": deleted_count, "item_ids": item_ids}
-
-
-# ---- 5. 단일 삭제 : DELETE /inventory/delete/{item_id} ----
-@router.delete(
-    "/delete/{item_id}",
-    description="특정 식재료를 삭제합니다. 본인 소유가 아니면 거부됩니다.",
-)
-def delete_inventory(
-    item_id: int = Path(description="삭제할 식재료 항목의 id (Inventory.id)"),
-    user_id: int = Depends(get_current_user),
-):
-    conn = get_conn()
-    cur = conn.cursor(dictionary=True)
-    try:
-        cur.execute("SELECT user_id FROM Inventory WHERE id = %s", (item_id,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(404, "해당 식재료가 없습니다.")
-        if row["user_id"] != user_id:
-            raise HTTPException(403, "본인의 식재료만 삭제할 수 있습니다.")
-        cur.execute("DELETE FROM Inventory WHERE id = %s", (item_id,))
-        conn.commit()
-    finally:
-        cur.close()
-        conn.close()
-    return {"deleted": True, "id": item_id}

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Boxes, ChefHat, Eye, EyeOff, ReceiptText } from 'lucide-react';
+import FoodIcon from './FoodIcon';
 import Logo from './Logo';
+import { CATEGORY_STYLE } from '../utils/foodCategories';
 
 // 로그인 · 회원가입 · 비밀번호 찾기가 함께 쓰는 좌우 분할 레이아웃
 const AuthLayout = ({ title, subtitle, children, footer }) => (
@@ -20,27 +22,66 @@ const AuthLayout = ({ title, subtitle, children, footer }) => (
       </div>
     </div>
 
-    <aside className="relative hidden overflow-hidden bg-ink p-12 text-white lg:flex lg:flex-col lg:justify-end">
-      <div className="absolute -right-24 -top-24 h-[420px] w-[420px] rounded-full border-[48px] border-white/5" aria-hidden="true" />
-      <div className="absolute right-24 top-40 h-40 w-40 rounded-full bg-lime/90" aria-hidden="true" />
-      <div className="absolute right-56 top-72 h-20 w-20 rounded-full bg-peach" aria-hidden="true" />
-      <div className="relative">
+    <aside className="hidden bg-ink text-white lg:flex lg:items-center lg:justify-center lg:p-12 xl:p-16">
+      <div className="w-full max-w-md">
         <p className="text-xs font-semibold tracking-[0.18em] text-lime">JACHI NUTRITIONIST</p>
         <h2 className="mt-3 text-4xl font-bold leading-tight text-white">혼자 사는 식탁을<br />정돈된 하루로</h2>
-        <ul className="mt-8 space-y-3 text-white/75">
-          <Feature icon={ReceiptText} text="영수증 한 장으로 식재료 자동 등록" />
-          <Feature icon={Boxes} text="종류별로 정리되는 나만의 식재료함" />
-          <Feature icon={ChefHat} text="가진 재료로 만드는 자취생 레시피" />
-        </ul>
+        <p className="mt-4 leading-relaxed text-white/70">장본 재료를 기록하고, 남은 재료로 오늘 한 끼를 정해요.</p>
+
+        <PreviewCard />
+
+        <ol className="mt-10 grid grid-cols-3 gap-3">
+          <Step no="01" icon={ReceiptText} title="영수증 촬영" text="식재료 자동 등록" />
+          <Step no="02" icon={Boxes} title="식재료함 정리" text="종류·기한별 관리" />
+          <Step no="03" icon={ChefHat} title="레시피 추천" text="가진 재료로 한 끼" />
+        </ol>
       </div>
     </aside>
   </div>
 );
 
-const Feature = ({ icon: Icon, text }) => (
-  <li className="flex items-center gap-3">
-    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-lime"><Icon size={17} /></span>
-    {text}
+// 식재료함(Inventory) 카드 모양을 축소한 미리보기 (장식용)
+const PREVIEW_ITEMS = [
+  { name: '대파', category: 'vegetable', quantity: '1단', price: 2980 },
+  { name: '계란', category: 'dairy', quantity: '10개', price: 4480 },
+  { name: '돼지고기 앞다리', category: 'meat', quantity: '1팩', price: 8900 },
+];
+
+const PreviewCard = () => (
+  <div className="mt-10 rounded-3xl bg-paper p-5 text-ink shadow-2xl shadow-black/30" aria-hidden="true">
+    <div className="flex items-center justify-between">
+      <p className="font-semibold">나의 식재료함</p>
+      <span className="text-sm text-muted">3개 보관 중</span>
+    </div>
+    <ul className="mt-4 grid grid-cols-3 gap-2.5">
+      {PREVIEW_ITEMS.map((item) => (
+        <li key={item.name} className="rounded-2xl border border-line p-2">
+          <div className={`flex aspect-[5/4] items-center justify-center rounded-xl ${CATEGORY_STYLE[item.category].tile}`}>
+            <FoodIcon category={item.category} size={30} />
+          </div>
+          <p className="mt-2 truncate px-0.5 text-sm font-semibold">{item.name}</p>
+          <div className="mt-1 flex items-center justify-between gap-1 px-0.5 text-xs">
+            <span className="rounded-full bg-cream px-1.5 py-0.5 text-muted">{item.quantity}</span>
+            <span className="font-semibold">{item.price.toLocaleString()}원</span>
+          </div>
+        </li>
+      ))}
+    </ul>
+    <div className="mt-3 flex items-center gap-3 rounded-2xl bg-lime px-4 py-3">
+      <ChefHat size={18} className="shrink-0" />
+      <p className="text-sm">가진 재료로 <span className="font-semibold">제육볶음</span>을 만들 수 있어요</p>
+    </div>
+  </div>
+);
+
+const Step = ({ no, icon: Icon, title, text }) => (
+  <li className="rounded-xl border border-white/10 p-4">
+    <div className="flex items-center justify-between">
+      <Icon size={18} className="text-lime" aria-hidden="true" />
+      <span className="text-xs font-semibold text-white/40">{no}</span>
+    </div>
+    <p className="mt-3 text-sm font-semibold text-white">{title}</p>
+    <p className="mt-1 text-xs text-white/60">{text}</p>
   </li>
 );
 

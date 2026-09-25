@@ -1,12 +1,13 @@
 # =========================================================
 # OCR(영수증 분석) API
-#   POST /ocr/analyze : 영수증 이미지 업로드 → 재료/가격 추출
+#   POST /ocr/analyze : 영수증 이미지 업로드 → 재료/가격/분류 추출
 #                       → Food_dictionary와 이름 매칭(영양소 부여)
 #                       → OCR_record 1건 생성 → { ocr_id, items } 반환
 #
-#   [주의] 실제 OCR은 easyocr / opencv 가 필요하다(무거운 의존성).
-#          미설치 환경에서도 나머지 API(auth/inventory)는 떠야 하므로,
-#          ocr 모듈은 이 파일 import 시점이 아니라 "요청이 들어올 때" 지연 import 한다.
+#   분석 엔진: ANTHROPIC_API_KEY가 있으면 Claude(app/receipt_ai.py),
+#             없으면 EasyOCR(app/ocr.py)를 쓴다.
+#   EasyOCR은 무거운 의존성이라 미설치 환경에서도 나머지 API가 뜨도록
+#   이 파일 import 시점이 아니라 "요청이 들어올 때" 지연 import 한다.
 # =========================================================
 import json
 import os
@@ -15,8 +16,10 @@ import tempfile
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
+from .. import receipt_ai
 from ..database import get_conn
 from ..deps import get_current_user
+from ..food_categories import classify_food_category, normalize_food_category
 from ..schemas import OcrAnalyzeResponse
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
@@ -83,7 +86,8 @@ def get_ocr_detail(ocr_id: int, user_id: int = Depends(get_current_user)):
         snapshot = record.pop("result_items")
         record["source"] = "snapshot" if snapshot is not None else "inventory"
         if snapshot is not None:
-            record["items"] = json.loads(snapshot) if isinstance(snapshot, (str, bytes)) else snapshot
+            is_raw_json = isinstance(snapshot, (str, bytes))
+            record["items"] = json.loads(snapshot) if is_raw_json else snapshot
         else:
             # 이전 버전은 분석 결과를 보관하지 않았으므로 남아 있는 식재료만 조회한다.
             cur.execute(
@@ -204,6 +208,48 @@ def _match_food(cur, raw_name: str):
     return None
 
 
+def _analyze_with_claude(contents: bytes, media_type: str | None) -> dict:
+    import anthropic
+
+    try:
+        return receipt_ai.parse_receipt_details(contents, media_type)
+    except anthropic.AuthenticationError as e:
+        raise HTTPException(503, "영수증 분석 AI의 API 키가 올바르지 않습니다.") from e
+    except anthropic.RateLimitError as e:
+        raise HTTPException(429, "요청이 많아 잠시 후 다시 시도해 주세요.") from e
+    except (anthropic.APIConnectionError, anthropic.APIStatusError) as e:
+        raise HTTPException(
+            502, "영수증 분석 AI에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        ) from e
+    except ValueError as e:
+        raise HTTPException(422, f"영수증 분석 실패: {e}") from e
+
+
+def _analyze_with_easyocr(contents: bytes, filename: str | None) -> dict:
+    """ANTHROPIC_API_KEY가 없는 개발 환경용 로컬 OCR. 느리고 정확도가 낮다."""
+    try:
+        from .. import ocr as receipt_ocr  # app/ocr.py (영수증 파서 엔진)
+    except Exception as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"OCR 엔진을 불러올 수 없습니다. easyocr/opencv 설치가 필요합니다. ({e})",
+        ) from e
+
+    suffix = os.path.splitext(filename or "")[1] or ".jpg"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        tmp.write(contents)
+        tmp_path = tmp.name
+    try:
+        return receipt_ocr.parse_receipt_details(tmp_path)
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=f"영수증 분석 실패: {e}") from e
+    finally:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+
+
 @router.post(
     "/analyze",
     response_model=OcrAnalyzeResponse,
@@ -213,52 +259,27 @@ def _match_food(cur, raw_name: str):
         "이때 OCR_record 1건이 생성되며, 그 ocr_id를 저장(/inventory/add) 시 함께 보냅니다."
     ),
 )
-async def analyze_receipt(
+def analyze_receipt(
     file: UploadFile = File(..., description="영수증 사진 (image/*)"),
     user_id: int = Depends(get_current_user),
 ):
+    # 일반 def로 두면 FastAPI가 스레드풀에서 실행하므로, 분석 중에도 다른 요청이 멈추지 않는다.
     if file.content_type and not file.content_type.startswith("image/"):
         raise HTTPException(status_code=415, detail="이미지 파일만 업로드할 수 있습니다.")
 
-    # 1) OCR 엔진 지연 로드 (미설치면 503으로 명확히 안내)
-    try:
-        from .. import ocr as receipt_ocr  # app/ocr.py (영수증 파서 엔진)
-    except Exception as e:
-        raise HTTPException(
-            status_code=503,
-            detail=f"OCR 엔진을 불러올 수 없습니다. easyocr/opencv 설치가 필요합니다. ({e})",
-        ) from e
+    contents = file.file.read()
+    if not contents:
+        raise HTTPException(status_code=400, detail="빈 파일입니다.")
+    if len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="이미지는 10MB 이하만 업로드할 수 있습니다.")
 
-    # 2) 업로드 파일을 임시 파일로 저장
-    suffix = os.path.splitext(file.filename or "")[1] or ".jpg"
-    try:
-        contents = await file.read()
-        if not contents:
-            raise HTTPException(status_code=400, detail="빈 파일입니다.")
-        if len(contents) > MAX_UPLOAD_BYTES:
-            raise HTTPException(
-                status_code=413, detail="이미지는 10MB 이하만 업로드할 수 있습니다."
-            )
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            tmp.write(contents)
-            tmp_path = tmp.name
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"파일 저장 실패: {e}") from e
-
-    # 3) 영수증 파싱 → [{name, qty, unit_price, total}, ...]
-    try:
-        receipt = receipt_ocr.parse_receipt_details(tmp_path)
-        parsed = receipt["items"]
-        store_name = receipt["store_name"]
-    except Exception as e:
-        raise HTTPException(status_code=422, detail=f"영수증 분석 실패: {e}") from e
-    finally:
-        try:
-            os.remove(tmp_path)
-        except OSError:
-            pass
+    # 영수증 파싱 → {store_name, items: [{name, qty, unit_price, total, category?}, ...]}
+    if receipt_ai.is_enabled():
+        receipt = _analyze_with_claude(contents, file.content_type)
+    else:
+        receipt = _analyze_with_easyocr(contents, file.filename)
+    parsed = receipt["items"]
+    store_name = receipt["store_name"]
 
     # 4) Food_dictionary 매칭 + OCR_record 생성
     conn = get_conn()
@@ -275,6 +296,9 @@ async def analyze_receipt(
         items = []
         for it in parsed:
             match = _match_food(cur, it.get("name"))
+            food_category = normalize_food_category(it.get("category")) or classify_food_category(
+                it.get("name")
+            )
             if match:
                 items.append(
                     {
@@ -286,6 +310,7 @@ async def analyze_receipt(
                         "total_price": it.get("total"),
                         "quantity": it.get("qty", 1),
                         "unit": "개",
+                        "food_category": food_category,
                         "calories": float(match["calories"])
                         if match["calories"] is not None
                         else None,
@@ -308,6 +333,7 @@ async def analyze_receipt(
                         "total_price": it.get("total"),
                         "quantity": it.get("qty", 1),
                         "unit": "개",
+                        "food_category": food_category,
                         "calories": None,
                         "protein": None,
                         "fat": None,

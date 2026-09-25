@@ -104,6 +104,7 @@ class OcrItemOut(BaseModel):
     total_price: int | None = Field(default=None, description="OCR로 인식한 행 합계(원).")
     quantity: int | None = Field(default=None, description="OCR로 인식한 수량.")
     unit: str | None = Field(default=None, description="단위 (기본 '개').")
+    food_category: str | None = Field(default=None, description="식재료 UI 대분류.")
     calories: float | None = Field(default=None, description="사전 매칭 시 kcal, 실패 시 null.")
     protein: float | None = Field(default=None, description="사전 매칭 시 단백질(g).")
     fat: float | None = Field(default=None, description="사전 매칭 시 지방(g).")

@@ -52,7 +52,8 @@ def read_root():
 
 
 # 게시판 요청/응답 모델
-FREE_BOARD = "자유게시판"  # 이 분류의 글은 레시피 정보(재료·비용·칼로리·조리 순서)를 저장하지 않는다.
+# 이 분류의 글은 레시피 정보(재료·비용·칼로리·조리 순서)를 저장하지 않는다.
+FREE_BOARD = "자유게시판"
 
 
 class RecipeIngredient(BaseModel):
@@ -275,7 +276,9 @@ def _clean_post(payload: PostCreate) -> dict:
     detail = payload.recipe_detail
     if detail is not None:
         if detail.cook_time is not None and not (0 <= detail.cook_time <= 1440):
-            raise HTTPException(status_code=400, detail="조리 시간은 0분에서 1440분 사이로 입력해 주세요.")
+            raise HTTPException(
+                status_code=400, detail="조리 시간은 0분에서 1440분 사이로 입력해 주세요.",
+            )
         if detail.servings is not None and not (1 <= detail.servings <= 20):
             raise HTTPException(status_code=400, detail="인분은 1에서 20 사이로 입력해 주세요.")
         items = [
@@ -287,12 +290,18 @@ def _clean_post(payload: PostCreate) -> dict:
             raise HTTPException(status_code=400, detail="재료 분량은 20자 이하로 입력해 주세요.")
         steps = [s.strip() for s in detail.steps if s and s.strip()]
         if len(steps) > 30:
-            raise HTTPException(status_code=400, detail="조리 순서는 최대 30단계까지 넣을 수 있습니다.")
+            raise HTTPException(
+                status_code=400, detail="조리 순서는 최대 30단계까지 넣을 수 있습니다.",
+            )
         if any(len(s) > 500 for s in steps):
-            raise HTTPException(status_code=400, detail="조리 순서 한 단계는 500자 이하로 입력해 주세요.")
+            raise HTTPException(
+                status_code=400, detail="조리 순서 한 단계는 500자 이하로 입력해 주세요.",
+            )
         tools = [t.strip() for t in detail.tools if t and t.strip()]
         if len(tools) > 15 or any(len(t) > 20 for t in tools):
-            raise HTTPException(status_code=400, detail="도구는 15개까지, 각 20자 이하로 입력해 주세요.")
+            raise HTTPException(
+                status_code=400, detail="도구는 15개까지, 각 20자 이하로 입력해 주세요.",
+            )
         if items:
             names = [i["name"] for i in items]
         cleaned["recipe_detail"] = {
