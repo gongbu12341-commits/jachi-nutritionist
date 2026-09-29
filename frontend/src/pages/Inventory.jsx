@@ -341,7 +341,7 @@ const InventoryCard = ({ item, selectionMode, selected, onSelect, onOpen }) => {
         </span>
       )}
       <div className={`flex aspect-[5/4] items-center justify-center rounded-2xl ${style.tile}`}>
-        <FoodIcon category={category} size={46} className="drop-shadow-sm transition-transform duration-200 group-hover:scale-110" />
+        <FoodIcon names={[item.original_name, item.custom_name, item.food_name]} category={category} size={46} className="drop-shadow-sm transition-transform duration-200 group-hover:scale-110" />
       </div>
       <div className="px-1 pb-1 pt-3">
         <h2 className="line-clamp-2 min-h-[2.5em] text-sm font-semibold leading-tight text-ink">{name}</h2>
@@ -374,7 +374,7 @@ const DetailModal = ({ item, onClose, onEdit, onDelete, isDeleting }) => {
       <div role="dialog" aria-modal="true" aria-labelledby="detail-title" onMouseDown={(event) => event.stopPropagation()} className="modal max-w-sm p-6">
         <div className="flex items-start gap-4">
           <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl ${style.tile}`}>
-            <FoodIcon category={category} size={32} />
+            <FoodIcon names={[item.original_name, item.custom_name, item.food_name]} category={category} size={32} />
           </div>
           <div className="min-w-0 flex-1 pt-1">
             <h2 id="detail-title" className="break-words text-lg font-bold leading-snug text-ink">{name}</h2>

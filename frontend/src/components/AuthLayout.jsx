@@ -57,7 +57,7 @@ const PreviewCard = () => (
       {PREVIEW_ITEMS.map((item) => (
         <li key={item.name} className="rounded-2xl border border-line p-2">
           <div className={`flex aspect-[5/4] items-center justify-center rounded-xl ${CATEGORY_STYLE[item.category].tile}`}>
-            <FoodIcon category={item.category} size={30} />
+            <FoodIcon names={item.name} category={item.category} size={30} />
           </div>
           <p className="mt-2 truncate px-0.5 text-sm font-semibold">{item.name}</p>
           <div className="mt-1 flex items-center justify-between gap-1 px-0.5 text-xs">
