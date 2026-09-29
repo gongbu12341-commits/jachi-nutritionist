@@ -1,6 +1,6 @@
 """OCR 모델과 무관하게 영수증 표 해석 규칙을 검증한다."""
 
-from app.ocr import extract_store_name, parse_boxes
+from app.ocr import correct_food_name, extract_store_name, parse_boxes
 from app.routers.ocr import _food_search_terms
 
 
@@ -176,6 +176,54 @@ def test_follows_curved_rows_instead_of_mixing_neighbors():
         {"name": "양파 1kg", "qty": 1, "unit_price": 3480, "total": 3480},
         {"name": "생새우 300g", "qty": 1, "unit_price": 8900, "total": 8900},
     ]
+
+
+def test_rereads_missing_or_misread_names_from_row_crop():
+    boxes = [
+        *_line(10, "상품명", "수량", "단가", "금액"),
+        *_line(40, "1", "국내산 닭가슴살500g", "ㄱ", "8,900", "8,900"),
+        *_line(70, "2", "1", "3,200", "3,200"),  # 상품명 영역을 통째로 놓친 행
+        *_line(100, "3", "ㄱ 양농해", "1", "2,850", "2,850"),
+        *_line(130, "합계", "14,950"),
+    ]
+    misread = next(box for box in boxes if box["text"] == "ㄱ 양농해")
+    misread["score"] = 0.69  # 실제 OCR에서 '매일우유'를 '양농해'로 읽었을 때의 낮은 확신도
+    crops = {40: ("국내산 닭가슴살500g", 0.99), 70: ("감자1kg", 0.99), 100: ("매일우유 1L", 0.95)}
+    regions = []
+
+    def recognize(x0, y0, x1, y1):
+        regions.append((x0, x1))
+        return crops[round((y0 + y1) / 2)]
+
+    assert parse_boxes(boxes, recognize=recognize) == [
+        {"name": "국내산 닭가슴살500g", "qty": 1, "unit_price": 8900, "total": 8900},
+        {"name": "감자1kg", "qty": 1, "unit_price": 3200, "total": 3200},
+        {"name": "매일우유 1L", "qty": 1, "unit_price": 2850, "total": 2850},
+    ]
+    # 수량 '1'을 'ㄱ'으로 읽었어도 수량 열 앞에서 잘라 읽는다.
+    first_quantity_box = next(box for box in boxes if box["text"] == "ㄱ")
+    assert regions[0][1] < first_quantity_box["x"]
+
+
+def test_keeps_original_name_when_reread_is_less_confident():
+    boxes = [
+        *_line(10, "상품명", "수량", "단가", "금액"),
+        *_line(40, "1", "두부1모", "1", "1,980", "1,980"),
+        *_line(70, "합계", "1,980"),
+    ]
+
+    items = parse_boxes(boxes, recognize=lambda *_: ("두무1모", 0.4))
+
+    assert items == [{"name": "두부1모", "qty": 1, "unit_price": 1980, "total": 1980}]
+
+
+def test_corrects_single_jamo_misread_against_food_dictionary():
+    assert correct_food_name("고줏가루 200g") == "고춧가루 200g"
+    assert correct_food_name("닭가숨살") == "닭가슴살"
+    # 사전에 있는 단어와 브랜드명, 2글자 단어는 건드리지 않는다.
+    assert correct_food_name("비비고 왕교자") == "비비고 왕교자"
+    assert correct_food_name("매일우유1L") == "매일우유1L"
+    assert correct_food_name("두무") == "두무"
 
 
 def test_extracts_store_and_branch_name_from_receipt_header():

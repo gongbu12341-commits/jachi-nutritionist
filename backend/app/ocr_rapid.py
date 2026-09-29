@@ -47,7 +47,9 @@ def run_ocr(image_path: str, min_confidence: float = 0.2) -> list[dict]:
 
     RapidOCR 결과: result.boxes (N x 4 x 2 좌표), result.txts (문자열), result.scores (신뢰도)
     """
-    result = _reader()(image_path)
+    # RapidOCR은 호출 인자(use_det 등)를 엔진에 그대로 남기므로, 영역 재인식(use_det=False)
+    # 뒤에도 전체 검출이 돌도록 매번 명시한다.
+    result = _reader()(image_path, use_det=True, use_cls=True, use_rec=True)
     if result.boxes is None or result.txts is None:
         return []
 
@@ -60,17 +62,42 @@ def run_ocr(image_path: str, min_confidence: float = 0.2) -> list[dict]:
     return boxes
 
 
+def _region_recognizer(image_path: str):
+    """전처리 이미지에서 지정한 영역만 잘라 인식(검출 단계 없이)하는 함수를 만든다."""
+    import cv2
+
+    image = cv2.imread(image_path)
+    if image is None:
+        return None
+    height, width = image.shape[:2]
+
+    def recognize(x0: float, y0: float, x1: float, y1: float):
+        left, right = max(int(x0), 0), min(int(x1), width)
+        top, bottom = max(int(y0), 0), min(int(y1), height)
+        if right - left < 4 or bottom - top < 4:
+            return None
+        result = _reader()(
+            image[top:bottom, left:right], use_det=False, use_cls=False, use_rec=True
+        )
+        if not result.txts:
+            return None
+        return result.txts[0], float(result.scores[0])
+
+    return recognize
+
+
 def parse_receipt_details(image_path: str) -> dict:
     """가장 신뢰도 높은 OCR 시도에서 상품 목록과 매장명을 함께 반환한다.
 
     ocr.py와 함수 이름·반환 형태가 같아서 라우터에서 import만 바꾸면 된다.
+    상품명은 행마다 잘라서 한 번 더 읽어 전체 사진 인식의 누락·오인식을 보정한다.
     """
     preprocessed_paths = preprocess_images(image_path)
     try:
         attempts = []
         for path in preprocessed_paths:
             boxes = run_ocr(path)
-            items = parse_boxes(boxes)
+            items = parse_boxes(boxes, recognize=_region_recognizer(path))
             attempts.append((_result_score(items, boxes), items, boxes))
         _, items, boxes = max(attempts, key=lambda attempt: attempt[0])
         return {"store_name": extract_store_name(boxes), "items": items}

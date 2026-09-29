@@ -15,6 +15,15 @@ SPLIT_HEAD_RE = re.compile(r"^[*₩￦]?[\dOo]{1,3}[,.]$")
 SPLIT_TAIL_RE = re.compile(r"^[\dOo]{3}(?:[,.][\dOo]{3})*(?:원)?[*]?$")
 SPLIT_LEAD_RE = re.compile(r"^[*₩￦]?[\dOo]{1,3}$")
 SPLIT_REST_RE = re.compile(r"^[,.][\dOo]{3}(?:[,.][\dOo]{3})*(?:원)?[*]?$")
+# 행 맨 앞 순번 상자. 숫자 '1'을 'T'·'ㄱ'·'l'·'|'로 읽는 경우가 잦다.
+ROW_NUMBER_RE = re.compile(r"^[\dIl|Tㄱ]{1,3}$")
+MISREAD_ONE_RE = re.compile(r"^[Il|Tㄱ]$")
+# 받침·모음만 홀로 떨어진 조각(ㄱ, ㅣ 등)은 상품명이 될 수 없다.
+JAMO_ONLY_RE = re.compile(r"^[ㄱ-ㅎㅏ-ㅣ]+$")
+# 상품명 영역을 다시 읽은 결과를 받아들이는 최소 신뢰도
+MIN_REREAD_CONFIDENCE = 0.6
+# 사전 기반 오타 보정 대상 최소 글자 수. 2글자 단어는 비슷한 단어가 많아 잘못 고치기 쉽다.
+SPELL_MIN_SYLLABLES = 3
 # 용량 표기 속 숫자 오인식: 'Ikg' → '1kg', '60Og' → '600g', '5OOml' → '500ml'
 UNIT_TYPO_RE = re.compile(r"(?<![A-Za-z])([\dIlOo]+)(kg|KG|Kg|mg|ml|mL|ML|g|G|l|L)(?![A-Za-z])")
 HEADER_KEYWORDS = ("상품명", "품명", "품목", "내역", "단가", "수량", "금액")
@@ -436,10 +445,18 @@ def _parse_product_line(line: list[dict]) -> dict | None:
         if row_number is not None and row_number <= 999:
             name_tokens = name_tokens[1:]
             has_row_number = True
+    elif len(name_tokens) > 1 and MISREAD_ONE_RE.fullmatch(name_tokens[0]["text"]):
+        # 순번 '1'을 'T'·'ㄱ'으로 잘못 읽은 경우
+        name_tokens = name_tokens[1:]
+        has_row_number = True
 
-    # ';' 같은 잡티 조각은 버리고, '상품명 | 수량 | 단가 | 금액' 배치에서
-    # 상품명 끝에 붙은 수량 숫자(삼겹살 600g 1)를 떼어 낸다.
-    name_tokens = [token for token in name_tokens if re.search(r"\w", token["text"])]
+    # ';' 같은 잡티나 홀로 떨어진 자모('ㄱ' ← 수량 1 오인식)는 버리고,
+    # '상품명 | 수량 | 단가 | 금액' 배치에서 상품명 끝에 붙은 수량 숫자(삼겹살 600g 1)를 뗀다.
+    name_tokens = [
+        token
+        for token in name_tokens
+        if re.search(r"\w", token["text"]) and not JAMO_ONLY_RE.fullmatch(token["text"])
+    ]
     if len(name_tokens) >= 2 and NUMBER_RE.fullmatch(name_tokens[-1]["text"]):
         try:
             trailing_number = clean_number(name_tokens[-1]["text"])
@@ -450,6 +467,7 @@ def _parse_product_line(line: list[dict]) -> dict | None:
 
     name = " ".join(token["text"] for token in name_tokens).strip(" -:|")
     name = UNIT_TYPO_RE.sub(_fix_unit_typo, name)
+    name = correct_food_name(name)
     name = re.sub(r"\s+([)])", r"\1", name)
     name = re.sub(r"([(])\s+", r"\1", name)
     name = re.sub(r"\s+", " ", name)
@@ -514,16 +532,148 @@ def _best_candidate_block(candidates: list[tuple[int, dict]]) -> list[dict]:
     return [item for _, item in best]
 
 
+@lru_cache(maxsize=1)
+def _food_vocabulary() -> dict[int, frozenset[str]]:
+    """식품 사전(ingredients_data.json)과 분류 키워드에서 식재료 단어를 글자 수별로 모은다."""
+    import json
+
+    from .food_categories import _CATEGORY_KEYWORDS
+
+    words = {word.strip() for _, keywords in _CATEGORY_KEYWORDS for word in keywords}
+    data_path = os.path.join(os.path.dirname(__file__), "ingredients_data.json")
+    try:
+        with open(data_path, encoding="utf-8") as file:
+            entries = json.load(file)
+    except (OSError, ValueError):
+        entries = []
+    for entry in entries:
+        words.update(re.findall(r"[가-힣]+", str(entry.get("name", ""))))
+
+    by_length: dict[int, set[str]] = {}
+    for word in words:
+        if len(word) >= SPELL_MIN_SYLLABLES and re.fullmatch(r"[가-힣]+", word):
+            by_length.setdefault(len(word), set()).add(word)
+    return {length: frozenset(group) for length, group in by_length.items()}
+
+
+def _jamo(syllable: str) -> tuple[int, int, int]:
+    """한글 음절을 (초성, 중성, 종성) 번호로 나눈다."""
+    code = ord(syllable) - 0xAC00
+    return code // 588, (code % 588) // 28, code % 28
+
+
+def _jamo_distance(left: str, right: str, limit: int) -> int:
+    """같은 글자 수의 두 한글 단어에서 서로 다른 자모 개수(limit를 넘으면 바로 중단)."""
+    distance = 0
+    for a, b in zip(left, right, strict=True):
+        if a != b:
+            distance += sum(x != y for x, y in zip(_jamo(a), _jamo(b), strict=True))
+            if distance > limit:
+                break
+    return distance
+
+
+def correct_food_name(name: str) -> str:
+    """OCR이 자모 하나를 잘못 읽은 식재료 단어를 사전 단어로 고친다. ('고줏가루' → '고춧가루')
+
+    엉뚱하게 고치지 않도록 3글자 이상 단어만, 사전에 없는 단어만,
+    자모 딱 하나 차이 나는 후보가 하나뿐일 때만 바꾼다.
+    """
+    vocabulary = _food_vocabulary()
+
+    def fix(match: re.Match) -> str:
+        word = match.group(0)
+        candidates = vocabulary.get(len(word), frozenset())
+        if word in candidates:
+            return word
+        close = [candidate for candidate in candidates if _jamo_distance(word, candidate, 1) == 1]
+        return close[0] if len(close) == 1 else word
+
+    return re.sub(rf"[가-힣]{{{SPELL_MIN_SYLLABLES},}}", fix, name)
+
+
 def _public_items(items: list[dict]) -> list[dict]:
     return [
         {key: value for key, value in item.items() if not key.startswith("_")} for item in items
     ]
 
 
-def parse_boxes(boxes: list[dict]) -> list[dict]:
-    """OCR 상자를 상품 표의 행과 열로 해석한다."""
+def _is_row_number_box(box: dict) -> bool:
+    """행 맨 앞의 좁은 순번 상자인지 본다. '1'을 'T'·'ㄱ'·'l'로 읽은 경우도 포함한다."""
+    width = float(box["right"]) - float(box["x"])
+    height = max(float(box.get("height", 0)), 1.0)
+    return width <= height * 1.5 and bool(ROW_NUMBER_RE.fullmatch(box["text"].strip()))
+
+
+def _reread_name(line: list[dict], recognize) -> list[dict]:
+    """상품 행의 상품명 영역(순번 오른쪽 ~ 첫 숫자 열 왼쪽)만 잘라 다시 인식한다.
+
+    전체 사진에서 한 번에 읽으면 글자 영역을 놓치거나('감자 1kg' 누락)
+    엉뚱하게 읽는('매일우유' → '양농해') 경우가 있는데, 한 행만 잘라 읽으면
+    훨씬 정확하다. 다시 읽은 결과가 기존보다 확신도가 높을 때만 바꿔 넣는다.
+    recognize(x0, y0, x1, y1) → (텍스트, 신뢰도) 또는 None
+    """
+    boxes = sorted(line, key=lambda box: box["x"])
+    start = 1 if len(boxes) > 1 and _is_row_number_box(boxes[0]) else 0
+    number_start = next(
+        (
+            index
+            for index in range(start, len(boxes))
+            # 수량 '1'을 'ㄱ'·'T'로 읽은 좁은 상자도 숫자 열의 시작으로 본다.
+            if NUMBER_RE.fullmatch(boxes[index]["text"].strip()) or _is_row_number_box(boxes[index])
+        ),
+        None,
+    )
+    # 순번도 상품명도 없으면 상품명 영역의 왼쪽 끝을 알 수 없다.
+    if number_start is None or (start == 0 and number_start == 0):
+        return line
+
+    height = statistics.median(max(float(box.get("height", 0)), 1.0) for box in boxes)
+    pad = height * 0.15
+    x0 = float(boxes[start - 1]["right"]) + pad if start else float(boxes[0]["x"]) - pad
+    x1 = float(boxes[number_start]["x"]) - pad
+    if x1 - x0 < height:
+        return line
+
+    region = boxes[max(start - 1, 0) : number_start + 1]
+    top = min(float(box["y"]) - float(box.get("height", 0)) / 2 for box in region) - pad
+    bottom = max(float(box["y"]) + float(box.get("height", 0)) / 2 for box in region) + pad
+    result = recognize(x0, top, x1, bottom)
+    if not result:
+        return line
+
+    text, score = result[0].strip(), float(result[1])
+    name_boxes = boxes[start:number_start]
+    old_score = (
+        statistics.mean(float(box.get("score", 1.0)) for box in name_boxes) if name_boxes else 0.0
+    )
+    has_name = re.search(r"[가-힣A-Za-z]{2,}", text)
+    if not has_name or score < max(MIN_REREAD_CONFIDENCE, old_score):
+        return line
+
+    reread_box = {
+        "text": text,
+        "x": x0,
+        "right": x1,
+        "y": (top + bottom) / 2,
+        "height": bottom - top - pad * 2,
+        "score": score,
+    }
+    return [*boxes[:start], reread_box, *boxes[number_start:]]
+
+
+def parse_boxes(boxes: list[dict], recognize=None) -> list[dict]:
+    """OCR 상자를 상품 표의 행과 열로 해석한다.
+
+    recognize를 넘기면 상품 행마다 상품명 영역을 잘라 다시 읽어 정확도를 높인다.
+    """
     lines = _group_lines(boxes)
     start, end, header_found = _find_table_bounds(lines)
+    if recognize is not None:
+        lines = [
+            _reread_name(line, recognize) if start <= index < end else line
+            for index, line in enumerate(lines)
+        ]
     candidates = []
     index = start
     while index < end:
