@@ -5,16 +5,17 @@
 //   Lv4 셰프 쌀알   → 높은 셰프 모자 + 스카프
 //   Lv5 마스터 셰프 → 금빛 몸통 + 별 달린 셰프 모자 + 반짝이
 // 외부 이미지 없이 SVG로 그려 작은 크기(20px)부터 큰 크기까지 선명하다.
+// 원 배경은 테마 토큰(level-1~5)을 따라 라이트 모드는 노랑·피치, 다크 모드는 초록 단계가 된다.
 
 const INK = '#1E2A22';
 const ORANGE = '#E8833A';
 
 const STYLE = {
-  1: { bg: '#FFF8E3', body: '#F9DA7A', shine: '#FDEDB5' },
-  2: { bg: '#FFF1C2', body: '#F5C02E', shine: '#FCE08A' },
-  3: { bg: '#FFE7A8', body: '#F5C02E', shine: '#FCE08A' },
-  4: { bg: '#FBD7B4', body: '#F5C02E', shine: '#FCE08A' },
-  5: { bg: '#FFD45C', body: '#F0A91B', shine: '#FAD677' },
+  1: { bg: 'fill-level-1', body: '#F9DA7A', shine: '#FDEDB5' },
+  2: { bg: 'fill-level-2', body: '#F5C02E', shine: '#FCE08A' },
+  3: { bg: 'fill-level-3', body: '#F5C02E', shine: '#FCE08A' },
+  4: { bg: 'fill-level-4', body: '#F5C02E', shine: '#FCE08A' },
+  5: { bg: 'fill-level-5', body: '#F0A91B', shine: '#FAD677' },
 };
 
 const Face = () => (
@@ -101,7 +102,7 @@ const LevelAvatar = ({ level = 1, className = 'h-8 w-8', title }) => {
 
   return (
     <svg viewBox="0 0 32 32" className={className} role={title ? 'img' : undefined} aria-hidden={title ? undefined : true} aria-label={title}>
-      <circle cx="16" cy="16" r="16" fill={style.bg} />
+      <circle cx="16" cy="16" r="16" className={style.bg} />
       {lv === 5 && <circle cx="16" cy="16" r="15.2" fill="none" stroke="#C9851A" strokeWidth="1.2" />}
       {lv === 5 && (
         <>

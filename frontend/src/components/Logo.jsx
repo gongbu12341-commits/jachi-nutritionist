@@ -1,8 +1,9 @@
 // 자취영양사 로고: 요리사 모자를 쓴 쌀알 캐릭터. 외부 이미지 대신 SVG로 그려 어디서나 선명하다.
 // 작은 크기(24~32px)에서도 알아볼 수 있도록 얼굴·모자만 남기고 단순화했다. (public/favicon.svg와 같은 그림)
+// 원 배경은 테마 토큰(logo-bg)을 따라 라이트 모드는 연노랑, 다크 모드는 초록이 된다.
 const Logo = ({ className = 'h-8 w-8' }) => (
   <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-    <circle cx="16" cy="16" r="16" fill="#FFF1C2" />
+    <circle cx="16" cy="16" r="16" className="fill-logo-bg" />
     <g transform="translate(16 17) scale(1.15) translate(-16 -17) rotate(-8 16 18)">
       {/* 쌀알 몸통 */}
       <path d="M16 10.2c4 0 6.6 4.6 6.6 9.6 0 5-2.9 9-6.6 9s-6.6-4-6.6-9c0-5 2.6-9.6 6.6-9.6Z" fill="#F5C02E" />

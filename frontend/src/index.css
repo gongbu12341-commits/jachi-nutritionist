@@ -43,6 +43,14 @@
   --color-tile-grain: #F1E2C8;
   --color-tile-drink: #FCE7C7;
 
+  /* 로고·레벨 캐릭터의 원 배경 (Logo.jsx, LevelAvatar.jsx) */
+  --color-logo-bg: #FFF1C2;
+  --color-level-1: #FFF8E3;
+  --color-level-2: #FFF1C2;
+  --color-level-3: #FFE7A8;
+  --color-level-4: #FBD7B4;
+  --color-level-5: #FFD45C;
+
   --shadow-soft: 0 1px 2px rgb(59 42 30 / 0.04), 0 10px 30px -14px rgb(59 42 30 / 0.18);
   --shadow-lift: 0 2px 4px rgb(59 42 30 / 0.05), 0 22px 44px -18px rgb(59 42 30 / 0.28);
 
@@ -54,32 +62,40 @@
   }
 }
 
-/* 다크 모드 색. 같은 이름의 토큰을 어두운 따뜻한 갈색 계열로 바꿔 끼운다. */
+/* 다크 모드 색. 같은 이름의 토큰을 진회색 바탕 + 초록 포인트로 바꿔 끼운다. (라이트 모드는 위 @theme 그대로) */
 @layer base {
   [data-theme='dark'] {
     color-scheme: dark;
-    --color-cream: #18110C;
-    --color-cream-deep: #2A1F17;
-    --color-paper: #231A13;
-    --color-ink: #F7EBDC;
-    --color-espresso: #4A3527;
-    --color-body: #E6D7C4;
-    --color-muted: #B39F89;
-    --color-line: #3A2C21;
-    --color-caramel: #F0A15A;
-    --color-caramel-dark: #F6BA7F;
-    --color-on-accent: #1F150E;
-    --color-butter: #3A2B17;
-    --color-honey: #E8B64A;
-    --color-peach: #7A4A2E;
-    --color-peach-soft: #3A241A;
-    --color-terra: #F29270;
-    --color-danger: #F58470;
-    --color-tile-meat: #3F2519;
-    --color-tile-seafood: #33271C;
-    --color-tile-dairy: #362A16;
-    --color-tile-grain: #3A2A1A;
-    --color-tile-drink: #3D2A17;
+    --color-cream: #161819;        /* 진회색 바탕 */
+    --color-cream-deep: #232628;
+    --color-paper: #1D2022;        /* 카드 */
+    --color-ink: #EEF3EF;
+    --color-espresso: #233229;     /* 상단 메뉴·기본 버튼: 초록빛 진회색 */
+    --color-body: #D5DCD7;
+    --color-muted: #9AA59F;
+    --color-line: #30363A;
+    --color-caramel: #5DC98C;      /* 강조: 초록 */
+    --color-caramel-dark: #86DBA9;
+    --color-on-accent: #0E1A13;
+    --color-butter: #1D3326;       /* 연한 초록 바탕 */
+    --color-honey: #A9D774;        /* 연두 포인트 */
+    --color-on-honey: #1B2A1F;
+    --color-peach: #34463B;
+    --color-peach-soft: #2A2F2B;
+    --color-terra: #F0A07E;
+    --color-danger: #F2837A;
+    --color-tile-meat: #2E2A28;
+    --color-tile-seafood: #212B2E;
+    --color-tile-dairy: #2A2D25;
+    --color-tile-grain: #2B2C25;
+    --color-tile-drink: #1F2F27;
+    /* 노란 쌀알이 돋보이도록 초록 원 배경. 레벨이 오를수록 진해진다. */
+    --color-logo-bg: #2E5A40;
+    --color-level-1: #24382C;
+    --color-level-2: #2A4533;
+    --color-level-3: #2E5A40;
+    --color-level-4: #36684A;
+    --color-level-5: #3F7A55;
     --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px -14px rgb(0 0 0 / 0.6);
     --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.35), 0 22px 44px -18px rgb(0 0 0 / 0.7);
   }
