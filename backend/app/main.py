@@ -8,7 +8,8 @@ from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel
 
 from .database import Base, engine, get_conn, get_db
-from .routers import auth, inventory, ocr
+from .levels import exp_sql, level_of
+from .routers import auth, inventory, levels, ocr
 from .security import get_current_user
 
 # ORM 모델(User) 테이블을 보완한다. 전체 스키마는 db SQL로 먼저 생성해야 한다.
@@ -43,6 +44,7 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api")
 app.include_router(inventory.router, prefix="/api")
 app.include_router(ocr.router, prefix="/api")
+app.include_router(levels.router, prefix="/api")
 
 
 # 상태 확인 엔드포인트
@@ -98,6 +100,7 @@ class PostListItem(BaseModel):
     category_name: str
     title: str
     author_name: str
+    author_level: int = 1  # 작성자 레벨(1~5)
     created_at: str
     view_count: int
     like_count: int
@@ -130,6 +133,7 @@ class CommentResponse(BaseModel):
     comment_id: int
     user_id: int
     user_name: str
+    user_level: int = 1  # 댓글 작성자 레벨(1~5)
     content: str
     created_at: str
 
@@ -166,9 +170,10 @@ class RatingResponse(BaseModel):
 
 # 게시글과 댓글을 MySQL에서 읽는다. 서버를 다시 켜도 내용이 남는다.
 # 개수를 따로 계산하면 좋아요와 댓글이 여러 개여도 중복해서 세지 않는다.
-POST_SELECT = """
+POST_SELECT = f"""
     SELECT p.post_id, p.user_id, c.name AS category_name, p.title, p.content,
-           u.user_name AS author_name, p.created_at, p.view_count,
+           u.user_name AS author_name, {exp_sql("p.user_id")} AS author_exp,
+           p.created_at, p.view_count,
            p.recipe_price, p.image_url, p.ingredients, p.calories, p.recipe_detail,
            (SELECT COUNT(*) FROM Post_like l
             WHERE l.post_id = p.post_id) AS like_count,
@@ -181,6 +186,15 @@ POST_SELECT = """
     FROM Post p
     JOIN Category c ON c.category_id = p.category_id
     JOIN User u ON u.user_id = p.user_id
+"""
+
+
+# 댓글도 작성자 이름과 레벨을 함께 읽는다.
+COMMENT_SELECT = f"""
+    SELECT cm.comment_id, cm.user_id, u.user_name, cm.content, cm.created_at,
+           {exp_sql("cm.user_id")} AS user_exp
+    FROM Comment cm
+    JOIN User u ON u.user_id = cm.user_id
 """
 
 
@@ -277,7 +291,8 @@ def _clean_post(payload: PostCreate) -> dict:
     if detail is not None:
         if detail.cook_time is not None and not (0 <= detail.cook_time <= 1440):
             raise HTTPException(
-                status_code=400, detail="조리 시간은 0분에서 1440분 사이로 입력해 주세요.",
+                status_code=400,
+                detail="조리 시간은 0분에서 1440분 사이로 입력해 주세요.",
             )
         if detail.servings is not None and not (1 <= detail.servings <= 20):
             raise HTTPException(status_code=400, detail="인분은 1에서 20 사이로 입력해 주세요.")
@@ -291,16 +306,19 @@ def _clean_post(payload: PostCreate) -> dict:
         steps = [s.strip() for s in detail.steps if s and s.strip()]
         if len(steps) > 30:
             raise HTTPException(
-                status_code=400, detail="조리 순서는 최대 30단계까지 넣을 수 있습니다.",
+                status_code=400,
+                detail="조리 순서는 최대 30단계까지 넣을 수 있습니다.",
             )
         if any(len(s) > 500 for s in steps):
             raise HTTPException(
-                status_code=400, detail="조리 순서 한 단계는 500자 이하로 입력해 주세요.",
+                status_code=400,
+                detail="조리 순서 한 단계는 500자 이하로 입력해 주세요.",
             )
         tools = [t.strip() for t in detail.tools if t and t.strip()]
         if len(tools) > 15 or any(len(t) > 20 for t in tools):
             raise HTTPException(
-                status_code=400, detail="도구는 15개까지, 각 20자 이하로 입력해 주세요.",
+                status_code=400,
+                detail="도구는 15개까지, 각 20자 이하로 입력해 주세요.",
             )
         if items:
             names = [i["name"] for i in items]
@@ -333,6 +351,7 @@ def _to_list_item(post: dict) -> dict:
         "category_name": post["category_name"],
         "title": post["title"],
         "author_name": post["author_name"],
+        "author_level": level_of(post.get("author_exp")),
         "created_at": _date_text(post["created_at"]),
         "view_count": post["view_count"],
         "like_count": post["like_count"],
@@ -412,19 +431,17 @@ def _lock_own_post(post_id: int, cur, user_id: int, action: str):
 def _get_comments(post_id: int, cur) -> list[dict]:
     """댓글을 작성 순서대로 가져온다. 이름은 회원 테이블에서 읽는다."""
     cur.execute(
-        """
-        SELECT cm.comment_id, cm.user_id, u.user_name, cm.content, cm.created_at
-        FROM Comment cm
-        JOIN User u ON u.user_id = cm.user_id
-        WHERE cm.post_id = %s
-        ORDER BY cm.created_at ASC, cm.comment_id ASC
-    """,
+        COMMENT_SELECT + " WHERE cm.post_id = %s ORDER BY cm.created_at ASC, cm.comment_id ASC",
         (post_id,),
     )
-    comments = cur.fetchall()
-    for comment in comments:
-        comment["created_at"] = _date_text(comment["created_at"])
-    return comments
+    return [_clean_comment(comment) for comment in cur.fetchall()]
+
+
+def _clean_comment(comment: dict) -> dict:
+    """DB 댓글 행을 응답 형태로 바꾼다. (작성 시각 문자열화, 경험치 → 레벨)"""
+    comment["created_at"] = _date_text(comment["created_at"])
+    comment["user_level"] = level_of(comment.pop("user_exp", 0))
+    return comment
 
 
 def _clean_post_payload(payload) -> tuple[str, str, list[str] | None]:
@@ -715,17 +732,8 @@ def create_comment(post_id: int, payload: CommentCreate, user=Depends(_login_use
             (post_id, user.user_id, content),
         )
         comment_id = cur.lastrowid
-        cur.execute(
-            """
-            SELECT cm.comment_id, cm.user_id, u.user_name, cm.content, cm.created_at
-            FROM Comment cm
-            JOIN User u ON u.user_id = cm.user_id
-            WHERE cm.comment_id = %s
-        """,
-            (comment_id,),
-        )
-        comment = cur.fetchone()
-        comment["created_at"] = _date_text(comment["created_at"])
+        cur.execute(COMMENT_SELECT + " WHERE cm.comment_id = %s", (comment_id,))
+        comment = _clean_comment(cur.fetchone())
         conn.commit()
         return comment
     except Exception:
@@ -755,17 +763,8 @@ def update_comment(comment_id: int, payload: CommentUpdate, user=Depends(_login_
             raise HTTPException(status_code=403, detail="본인이 작성한 댓글만 수정할 수 있습니다.")
 
         cur.execute("UPDATE Comment SET content = %s WHERE comment_id = %s", (content, comment_id))
-        cur.execute(
-            """
-            SELECT cm.comment_id, cm.user_id, u.user_name, cm.content, cm.created_at
-            FROM Comment cm
-            JOIN User u ON u.user_id = cm.user_id
-            WHERE cm.comment_id = %s
-        """,
-            (comment_id,),
-        )
-        updated_comment = cur.fetchone()
-        updated_comment["created_at"] = _date_text(updated_comment["created_at"])
+        cur.execute(COMMENT_SELECT + " WHERE cm.comment_id = %s", (comment_id,))
+        updated_comment = _clean_comment(cur.fetchone())
         conn.commit()
         return updated_comment
     except Exception:

@@ -2,7 +2,7 @@
 # User 테이블 모양을 파이썬 클래스로 만든 것
 # =========================================================
 
-from sqlalchemy import Column, DateTime, Integer, String
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String
 from sqlalchemy.sql import func
 
 from .database import Base
@@ -18,3 +18,13 @@ class User(Base):
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
     deleted_at = Column(DateTime, nullable=True)  # 값이 없으면 정상 회원, 값이 있으면 탈퇴한 회원
+
+
+class UserAttendance(Base):
+    """하루 1행씩 쌓이는 출석 기록. 레벨 경험치 계산에 쓴다. (서버 시작 시 자동 생성)"""
+
+    __tablename__ = "User_attendance"
+
+    user_id = Column(Integer, ForeignKey("User.user_id", ondelete="CASCADE"), primary_key=True)
+    attend_date = Column(Date, primary_key=True)
+    created_at = Column(DateTime, server_default=func.now())

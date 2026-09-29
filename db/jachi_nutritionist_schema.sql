@@ -185,5 +185,17 @@ CREATE TABLE Post_like (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 
+-- 출석 (user_id + attend_date 복합 PK → 하루 1번만 기록 → 레벨 경험치 중복 지급 차단)
+CREATE TABLE User_attendance (
+    user_id        INT           NOT NULL,
+    attend_date    DATE          NOT NULL,
+    created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, attend_date),
+    CONSTRAINT fk_attendance_user
+        FOREIGN KEY (user_id) REFERENCES User (user_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
 -- (카테고리 3종)
 INSERT INTO Category (name) VALUES ('비건식'), ('다이어트'), ('맛'), ('가성비'), ('자유게시판');
