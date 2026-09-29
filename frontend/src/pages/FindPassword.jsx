@@ -42,7 +42,7 @@ const FindPassword = () => {
     <AuthLayout
       title="비밀번호 찾기"
       subtitle="가입할 때 사용한 이메일과 닉네임을 입력해주세요."
-      footer={<Link to="/login" className="font-semibold text-forest hover:underline">로그인으로 돌아가기</Link>}
+      footer={<Link to="/login" className="font-semibold text-caramel hover:underline">로그인으로 돌아가기</Link>}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <TextField id="find-email" label="이메일" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />

@@ -1,16 +1,25 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Loader2, Pencil, Check, X, AlertTriangle, ChevronRight, Boxes, LogOut, Trash2 } from 'lucide-react';
-import { updateProfile, changePassword, withdrawAccount, getPosts, deletePost } from '../api/api';
+import { updateProfile, changePassword, withdrawAccount, getPosts, deletePost, getMyLevel } from '../api/api';
 import { useNotice } from '../context/NoticeContext';
 import { PasswordInput } from '../components/AuthLayout';
 import { formatPostDate, getPostCategoryStyle } from '../utils/postCategories';
+import LevelAvatar from '../components/LevelAvatar';
+import { EXP_RULES, LEVELS } from '../utils/levels';
 
 // 💡 마이페이지: 닉네임 변경 / 비밀번호 변경 / 회원탈퇴(소프트 삭제)
 //    User 테이블 기준: user_name, user_email(수정 불가 - 로그인 키), created_at
-const MyPage = ({ user, onUpdateUser, onLogout }) => {
+const MyPage = ({ user, myLevel, onLevelLoaded, onUpdateUser, onLogout }) => {
   const navigate = useNavigate();
   const { notify, confirm } = useNotice();
+
+  // --- 레벨: 들어올 때마다 최신 경험치를 다시 받아 온다 (좋아요·별점은 다른 회원이 바꾸므로) ---
+  const userId = user?.user_id;
+  React.useEffect(() => {
+    if (!userId) return;
+    getMyLevel().then(onLevelLoaded).catch(() => {});
+  }, [userId, onLevelLoaded]);
 
   // --- 닉네임 수정 ---
   const [isEditingName, setIsEditingName] = useState(false);
@@ -63,6 +72,7 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
     try {
       await deletePost(post.post_id);
       setMyPosts((current) => current.filter((p) => p.post_id !== post.post_id));
+      getMyLevel().then(onLevelLoaded).catch(() => {}); // 지운 글의 경험치가 빠진다.
     } catch (err) {
       notify(err.message);
     } finally {
@@ -129,17 +139,20 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
 
   return (
     <div className="mx-auto max-w-5xl animate-fade-up px-5 pb-8 pt-10 sm:px-8">
-      <p className="text-xs font-semibold tracking-[0.18em] text-forest">MY PAGE</p>
+      <p className="text-xs font-semibold tracking-[0.18em] text-caramel">MY PAGE</p>
       <h1 className="mt-2 text-3xl font-bold sm:text-4xl">내 정보</h1>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[300px_1fr]">
         {/* 왼쪽: 프로필 */}
         <aside className="space-y-4 lg:sticky lg:top-28 lg:self-start">
           <div className="card flex flex-col items-center p-7 text-center">
-            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-lime text-3xl font-bold text-ink">
-              {user.user_name.slice(0, 1)}
-            </span>
-            <p className="mt-4 text-xl font-bold text-ink">{user.user_name}</p>
+            <LevelAvatar level={myLevel?.level} className="h-24 w-24" />
+            {myLevel && (
+              <span className="mt-3 rounded-full bg-butter px-3 py-1 text-xs font-bold text-caramel">
+                Lv.{myLevel.level} {myLevel.title}
+              </span>
+            )}
+            <p className="mt-3 text-xl font-bold text-ink">{user.user_name}</p>
             <p className="mt-0.5 text-sm text-muted">{user.user_email}</p>
             {/* 가입일 (User.created_at 기준) - 예전 가입자는 값이 없을 수 있다 */}
             {user.created_at && (
@@ -161,6 +174,8 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
 
         {/* 오른쪽: 설정 */}
         <div className="space-y-6">
+          <LevelSection myLevel={myLevel} />
+
           <Section title="프로필">
             <div className="space-y-4">
               <div>
@@ -236,7 +251,7 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
               <ul className="-mx-2 divide-y divide-line">
                 {myPosts.map((post) => (
                   <li key={post.post_id} className="flex items-center gap-2 px-2 py-2">
-                    <Link to={`/community/${post.post_id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1.5 hover:text-forest">
+                    <Link to={`/community/${post.post_id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1.5 hover:text-caramel">
                       <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${getPostCategoryStyle(post.category_name)}`}>{post.category_name}</span>
                       <span className="min-w-0 flex-1 truncate font-medium text-ink">{post.title}</span>
                       <span className="hidden shrink-0 text-xs text-muted sm:inline">{formatPostDate(post.created_at)} · 좋아요 {post.like_count}</span>
@@ -288,6 +303,75 @@ const MyPage = ({ user, onUpdateUser, onLogout }) => {
         </div>
       </div>
     </div>
+  );
+};
+
+// ⭐ 레벨 진행도 · 활동별 경험치 · 레벨 안내
+const LevelSection = ({ myLevel }) => {
+  if (!myLevel) {
+    return (
+      <Section title="내 레벨">
+        <p className="flex items-center gap-2 text-sm text-muted"><Loader2 size={16} className="animate-spin" /> 레벨 정보를 불러오는 중이에요.</p>
+      </Section>
+    );
+  }
+
+  const { level, exp, current_level_exp: currentExp, next_level_exp: nextExp, breakdown = {}, attended_today: attendedToday } = myLevel;
+  const isMax = nextExp == null;
+  const progress = isMax ? 100 : Math.round(((exp - currentExp) / (nextExp - currentExp)) * 100);
+
+  return (
+    <Section
+      title="내 레벨"
+      aside={
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${attendedToday ? 'bg-butter text-caramel' : 'bg-cream text-muted'}`}>
+          {attendedToday ? '오늘 출석 완료' : '오늘 아직 출석 전'}
+        </span>
+      }
+    >
+      <div className="flex items-center justify-between text-sm">
+        <span className="font-bold text-ink">Lv.{level} {myLevel.title}</span>
+        <span className="text-muted">{isMax ? `${exp} EXP · 최고 레벨` : `${exp} / ${nextExp} EXP`}</span>
+      </div>
+      <div
+        className="mt-2 h-3 overflow-hidden rounded-full bg-cream-deep"
+        role="progressbar"
+        aria-label="다음 레벨까지 진행도"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress}
+      >
+        <div className="h-full rounded-full bg-gradient-to-r from-honey to-caramel transition-[width] duration-500" style={{ width: `${progress}%` }} />
+      </div>
+      {!isMax && <p className="mt-2 text-xs text-muted">다음 레벨까지 {nextExp - exp} EXP 남았어요.</p>}
+
+      <ul className="mt-5 grid gap-2 sm:grid-cols-2">
+        {EXP_RULES.map((rule) => (
+          <li key={rule.key} className="flex items-center justify-between rounded-2xl bg-cream px-4 py-3 text-sm">
+            <span>
+              <span className="font-semibold text-ink">{rule.label}</span>
+              <span className="ml-1.5 text-xs text-muted">{rule.amount}</span>
+            </span>
+            <span className="font-bold text-caramel">+{breakdown[rule.key] ?? 0}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-muted">본인이 누른 좋아요·별점은 경험치에 들어가지 않고, 글을 지우면 그 글로 얻은 경험치도 빠져요.</p>
+
+      <ol className="mt-6 grid grid-cols-5 gap-2">
+        {LEVELS.map((item) => {
+          const reached = level >= item.level;
+          return (
+            <li key={item.level} className={`flex flex-col items-center rounded-2xl p-2 text-center ${item.level === level ? 'bg-butter ring-2 ring-honey' : ''}`}>
+              <LevelAvatar level={item.level} className={`h-12 w-12 sm:h-14 sm:w-14 ${reached ? '' : 'opacity-40 grayscale'}`} />
+              <span className="mt-1.5 text-xs font-bold text-ink">Lv.{item.level}</span>
+              <span className="text-[11px] leading-tight text-muted">{item.title}</span>
+              <span className="mt-0.5 text-[10px] text-muted">{item.requiredExp} EXP</span>
+            </li>
+          );
+        })}
+      </ol>
+    </Section>
   );
 };
 

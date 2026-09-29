@@ -2,37 +2,86 @@
 @import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css");
 @import "tailwindcss";
 
+/* 다크 모드: <html data-theme="dark"> 일 때. 토큰으로 안 되는 곳만 dark: 변형을 쓴다. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
 /* =========================================================
-   디자인 토큰: 따뜻함(크림·피치) · 청결함(화이트·그린) · 정리정돈(얇은 선·넉넉한 여백)
+   디자인 토큰: 노랑(허니·버터) · 주황(캐러멜·피치) · 연갈색 · 베이지(크림) · 흰색
+   로고의 쌀알 캐릭터처럼 따뜻한 밥상 색감으로 통일한다.
    bg-cream, text-ink, border-line 처럼 유틸리티로 바로 쓸 수 있다.
+   글자와 바탕은 라이트·다크 모두 대비 4.5:1 이상을 유지한다.
+   - ink: 제목 글자색 / espresso: 상단 메뉴·기본 버튼 같은 '어두운 바탕'
+     (다크 모드에서 ink는 밝아지지만 espresso는 어두운 채로 남는다)
+   - on-accent: caramel 바탕 위 글자 / on-honey: honey 바탕 위 글자
    ========================================================= */
 @theme {
   --font-sans: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
 
-  --color-cream: #F6F3EC;
-  --color-cream-deep: #EEE9DE;
-  --color-paper: #FFFFFF;
-  --color-ink: #1E2A22;
-  --color-body: #36342E;
-  --color-muted: #7A756A;
-  --color-line: #E7E1D5;
-  --color-forest: #2E5A3E;
-  --color-forest-dark: #22452F;
-  --color-sage: #E5EEE0;
-  --color-lime: #D9EB8F;
-  --color-peach: #F7CFB2;
-  --color-peach-soft: #FCEDE2;
+  --color-cream: #F8F1E4;        /* 베이지 바탕 */
+  --color-cream-deep: #F0E4CF;   /* 짙은 베이지 */
+  --color-paper: #FFFFFF;        /* 흰색 카드 */
+  --color-ink: #3B2A1E;          /* 진한 갈색: 제목 글자 */
+  --color-espresso: #3B2A1E;     /* 어두운 바탕: 상단 메뉴·기본 버튼 (흰 글자) */
+  --color-body: #4A3B2E;         /* 본문 글자 */
+  --color-muted: #7C6753;        /* 연갈색 보조 글자 */
+  --color-line: #EADCC6;         /* 얇은 구분선 */
+  --color-caramel: #A4541A;      /* 주황빛 갈색: 주요 버튼·강조 */
+  --color-caramel-dark: #8F4715;
+  --color-on-accent: #FFFFFF;    /* caramel 바탕 위 글자 */
+  --color-butter: #FFF1C2;       /* 연노랑 배경 */
+  --color-honey: #FFD45C;        /* 노랑 포인트 */
+  --color-on-honey: #3B2A1E;     /* honey 바탕 위 글자 (다크에서도 어두운 글자) */
+  --color-peach: #F9C9A0;
+  --color-peach-soft: #FDEBDC;
   --color-terra: #C1603A;
   --color-danger: #C8412F;
 
-  --shadow-soft: 0 1px 2px rgb(30 42 34 / 0.04), 0 10px 30px -14px rgb(30 42 34 / 0.18);
-  --shadow-lift: 0 2px 4px rgb(30 42 34 / 0.05), 0 22px 44px -18px rgb(30 42 34 / 0.28);
+  /* 식재료함 분류 타일 (foodCategories.jsx) */
+  --color-tile-meat: #F8DCC8;
+  --color-tile-seafood: #F4EAD8;
+  --color-tile-dairy: #FFF8E3;
+  --color-tile-grain: #F1E2C8;
+  --color-tile-drink: #FCE7C7;
+
+  --shadow-soft: 0 1px 2px rgb(59 42 30 / 0.04), 0 10px 30px -14px rgb(59 42 30 / 0.18);
+  --shadow-lift: 0 2px 4px rgb(59 42 30 / 0.05), 0 22px 44px -18px rgb(59 42 30 / 0.28);
 
   --animate-fade-up: fade-up 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 
   @keyframes fade-up {
     from { opacity: 0; transform: translateY(10px); }
     to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+/* 다크 모드 색. 같은 이름의 토큰을 어두운 따뜻한 갈색 계열로 바꿔 끼운다. */
+@layer base {
+  [data-theme='dark'] {
+    color-scheme: dark;
+    --color-cream: #18110C;
+    --color-cream-deep: #2A1F17;
+    --color-paper: #231A13;
+    --color-ink: #F7EBDC;
+    --color-espresso: #4A3527;
+    --color-body: #E6D7C4;
+    --color-muted: #B39F89;
+    --color-line: #3A2C21;
+    --color-caramel: #F0A15A;
+    --color-caramel-dark: #F6BA7F;
+    --color-on-accent: #1F150E;
+    --color-butter: #3A2B17;
+    --color-honey: #E8B64A;
+    --color-peach: #7A4A2E;
+    --color-peach-soft: #3A241A;
+    --color-terra: #F29270;
+    --color-danger: #F58470;
+    --color-tile-meat: #3F2519;
+    --color-tile-seafood: #33271C;
+    --color-tile-dairy: #362A16;
+    --color-tile-grain: #3A2A1A;
+    --color-tile-drink: #3D2A17;
+    --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px -14px rgb(0 0 0 / 0.6);
+    --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.35), 0 22px 44px -18px rgb(0 0 0 / 0.7);
   }
 }
 
@@ -52,12 +101,12 @@
   }
 
   ::selection {
-    background: var(--color-lime);
-    color: var(--color-ink);
+    background: var(--color-honey);
+    color: var(--color-on-honey);
   }
 
   dialog::backdrop {
-    background: rgb(30 42 34 / 0.4);
+    background: rgb(59 42 30 / 0.4);
     backdrop-filter: blur(2px);
   }
 }
@@ -69,7 +118,7 @@
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-4 focus-visible:ring-forest/20 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-4 focus-visible:ring-caramel/20 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-lg {
@@ -77,11 +126,11 @@
   }
 
   .btn-primary {
-    @apply bg-ink text-white hover:bg-forest;
+    @apply bg-espresso text-white hover:bg-caramel-dark hover:text-on-accent;
   }
 
-  .btn-green {
-    @apply bg-forest text-white hover:bg-forest-dark;
+  .btn-accent {
+    @apply bg-caramel text-on-accent hover:bg-caramel-dark;
   }
 
   .btn-secondary {
@@ -97,7 +146,7 @@
   }
 
   .input {
-    @apply w-full rounded-2xl border border-line bg-paper px-4 py-3 text-[15px] text-ink outline-none transition placeholder:text-muted/70 focus:border-forest focus:ring-4 focus:ring-sage disabled:bg-cream disabled:text-muted;
+    @apply w-full rounded-2xl border border-line bg-paper px-4 py-3 text-[15px] text-ink outline-none transition placeholder:text-muted/70 focus:border-caramel focus:ring-4 focus:ring-butter disabled:bg-cream disabled:text-muted;
   }
 
   .field-label {
@@ -109,7 +158,7 @@
   }
 
   .overlay {
-    @apply fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[2px];
+    @apply fixed inset-0 z-50 flex items-center justify-center bg-espresso/40 p-4 backdrop-blur-[2px] dark:bg-black/60;
   }
 
   .modal {
@@ -141,10 +190,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D7D0C2;
+  background: var(--color-line);
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #B9B09F;
+  background: var(--color-muted);
 }

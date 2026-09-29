@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Flame, MessageCircle, MessagesSquare, Star, ThumbsUp, UtensilsCrossed } from 'lucide-react';
 
 import { FREE_BOARD, getPostCategoryStyle } from '../utils/postCategories';
+import LevelBadge from './LevelBadge';
 
 // 게시글 카드 (커뮤니티 그리드 · 홈 인기글 · 추천 레시피 공용)
 //   match가 있으면 "보유 재료 n/m" 배지를 이미지 위에 띄운다.
@@ -13,7 +14,7 @@ const RecipeCard = ({ post, match = null, compact = false }) => {
     <Link
       to={`/community/${post.post_id}`}
       onClick={() => window.scrollTo(0, 0)}
-      className="group card flex flex-col overflow-hidden p-0 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-forest/20 outline-none"
+      className="group card flex flex-col overflow-hidden p-0 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-caramel/20 outline-none"
     >
       <div className={`relative ${compact ? 'aspect-[16/10]' : 'aspect-[4/3]'} overflow-hidden bg-cream-deep`}>
         <PostThumb post={post} isFree={isFree} />
@@ -26,15 +27,18 @@ const RecipeCard = ({ post, match = null, compact = false }) => {
           </span>
         )}
         {match && (
-          <span className="absolute bottom-3 left-3 rounded-full bg-ink/85 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur">
+          <span className="absolute bottom-3 left-3 rounded-full bg-espresso/85 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur">
             보유 재료 {match.owned.length}/{match.owned.length + match.missing.length}
           </span>
         )}
       </div>
 
       <div className="flex flex-1 flex-col p-4">
-        <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-ink group-hover:text-forest">{post.title}</h3>
-        <p className="mt-1 text-xs text-muted">By {post.author_name}</p>
+        <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-ink group-hover:text-caramel">{post.title}</h3>
+        <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+          <span className="truncate">By {post.author_name}</span>
+          <LevelBadge level={post.author_level} />
+        </p>
 
         {!compact && !isFree && (
           <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-xs">
@@ -77,8 +81,8 @@ const PostThumb = ({ post, isFree }) => {
   }
   const Icon = isFree ? MessagesSquare : UtensilsCrossed;
   return (
-    <div className={`flex h-full w-full items-center justify-center ${isFree ? 'bg-cream-deep' : 'bg-sage'}`}>
-      <Icon size={34} strokeWidth={1.5} className={isFree ? 'text-muted/60' : 'text-forest/50'} />
+    <div className={`flex h-full w-full items-center justify-center ${isFree ? 'bg-cream-deep' : 'bg-butter'}`}>
+      <Icon size={34} strokeWidth={1.5} className={isFree ? 'text-muted/60' : 'text-caramel/50'} />
     </div>
   );
 };

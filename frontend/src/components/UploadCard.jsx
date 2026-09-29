@@ -69,11 +69,11 @@ const UploadCard = ({ onSaveIngredients, onAnalyzed }) => {
         onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        className={`card relative flex h-full flex-col justify-between gap-6 overflow-hidden p-6 transition-colors md:p-7 ${isDragging ? 'border-forest bg-sage/50' : ''}`}
+        className={`card relative flex h-full flex-col justify-between gap-6 overflow-hidden p-6 transition-colors md:p-7 ${isDragging ? 'border-caramel bg-butter/50' : ''}`}
       >
-        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-lime/40" aria-hidden="true" />
+        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-honey/40" aria-hidden="true" />
         <div className="relative">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-ink text-lime">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-espresso text-honey">
             <ReceiptText size={22} />
           </span>
           <h2 className="mt-5 text-xl font-bold md:text-2xl">영수증으로 식재료 등록</h2>
@@ -88,7 +88,7 @@ const UploadCard = ({ onSaveIngredients, onAnalyzed }) => {
           <label
             htmlFor="file-upload"
             onClick={handleLabelClick}
-            className={`btn btn-green ${isUploading ? 'pointer-events-none opacity-60' : ''}`}
+            className={`btn btn-accent ${isUploading ? 'pointer-events-none opacity-60' : ''}`}
           >
             {isUploading ? (
               <><Loader2 size={17} className="animate-spin" /> 분석 중...</>

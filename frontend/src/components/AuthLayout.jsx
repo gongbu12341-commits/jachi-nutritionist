@@ -3,16 +3,20 @@ import { Link } from 'react-router-dom';
 import { Boxes, ChefHat, Eye, EyeOff, ReceiptText } from 'lucide-react';
 import FoodIcon from './FoodIcon';
 import Logo from './Logo';
+import ThemeToggle from './ThemeToggle';
 import { CATEGORY_STYLE } from '../utils/foodCategories';
 
 // 로그인 · 회원가입 · 비밀번호 찾기가 함께 쓰는 좌우 분할 레이아웃
 const AuthLayout = ({ title, subtitle, children, footer }) => (
   <div className="grid min-h-screen bg-cream lg:grid-cols-2">
     <div className="flex flex-col px-6 py-8 sm:px-12">
-      <Link to="/" className="flex items-center gap-2 self-start">
-        <Logo className="h-8 w-8" />
-        <span className="text-lg font-bold text-ink">자취영양사</span>
-      </Link>
+      <div className="flex items-center justify-between">
+        <Link to="/" className="flex items-center gap-2">
+          <Logo className="h-8 w-8" />
+          <span className="text-lg font-bold text-ink">자취영양사</span>
+        </Link>
+        <ThemeToggle className="icon-btn h-10 w-10" />
+      </div>
 
       <div className="mx-auto flex w-full max-w-sm flex-1 animate-fade-up flex-col justify-center py-12">
         <h1 className="text-3xl font-bold">{title}</h1>
@@ -22,9 +26,9 @@ const AuthLayout = ({ title, subtitle, children, footer }) => (
       </div>
     </div>
 
-    <aside className="hidden bg-ink text-white lg:flex lg:items-center lg:justify-center lg:p-12 xl:p-16">
+    <aside className="hidden bg-espresso text-white lg:flex lg:items-center lg:justify-center lg:p-12 xl:p-16">
       <div className="w-full max-w-md">
-        <p className="text-xs font-semibold tracking-[0.18em] text-lime">JACHI NUTRITIONIST</p>
+        <p className="text-xs font-semibold tracking-[0.18em] text-honey">JACHI NUTRITIONIST</p>
         <h2 className="mt-3 text-4xl font-bold leading-tight text-white">혼자 사는 식탁을<br />정돈된 하루로</h2>
         <p className="mt-4 leading-relaxed text-white/70">장본 재료를 기록하고, 남은 재료로 오늘 한 끼를 정해요.</p>
 
@@ -67,7 +71,7 @@ const PreviewCard = () => (
         </li>
       ))}
     </ul>
-    <div className="mt-3 flex items-center gap-3 rounded-2xl bg-lime px-4 py-3">
+    <div className="mt-3 flex items-center gap-3 rounded-2xl bg-honey px-4 py-3 text-on-honey">
       <ChefHat size={18} className="shrink-0" />
       <p className="text-sm">가진 재료로 <span className="font-semibold">제육볶음</span>을 만들 수 있어요</p>
     </div>
@@ -77,7 +81,7 @@ const PreviewCard = () => (
 const Step = ({ no, icon: Icon, title, text }) => (
   <li className="rounded-xl border border-white/10 p-4">
     <div className="flex items-center justify-between">
-      <Icon size={18} className="text-lime" aria-hidden="true" />
+      <Icon size={18} className="text-honey" aria-hidden="true" />
       <span className="text-xs font-semibold text-white/40">{no}</span>
     </div>
     <p className="mt-3 text-sm font-semibold text-white">{title}</p>

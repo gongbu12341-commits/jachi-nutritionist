@@ -166,7 +166,7 @@ const Inventory = () => {
     <div className="mx-auto max-w-6xl animate-fade-up px-5 pb-8 pt-10 sm:px-8">
       <header className="mb-8 flex flex-col justify-between gap-6 md:flex-row md:items-end">
         <div>
-          <p className="text-xs font-semibold tracking-[0.18em] text-forest">MY PANTRY</p>
+          <p className="text-xs font-semibold tracking-[0.18em] text-caramel">MY PANTRY</p>
           <h1 className="mt-2 text-3xl font-bold sm:text-4xl">나의 식재료함</h1>
           <p className="mt-2 text-sm text-muted">카드를 누르거나 마우스를 올리면 상세 정보를 볼 수 있어요.</p>
         </div>
@@ -189,7 +189,7 @@ const Inventory = () => {
                   key={item.key}
                   onClick={() => setCategory(item.key)}
                   aria-pressed={active}
-                  className={`flex shrink-0 items-center justify-between gap-3 rounded-full px-4 py-2 text-sm font-medium transition-colors lg:rounded-xl lg:px-3 lg:py-2.5 ${active ? 'bg-ink text-white' : 'border border-line bg-paper text-muted hover:text-ink lg:border-0 lg:bg-transparent lg:hover:bg-cream'}`}
+                  className={`flex shrink-0 items-center justify-between gap-3 rounded-full px-4 py-2 text-sm font-medium transition-colors lg:rounded-xl lg:px-3 lg:py-2.5 ${active ? 'bg-espresso text-white' : 'border border-line bg-paper text-muted hover:text-ink lg:border-0 lg:bg-transparent lg:hover:bg-cream'}`}
                 >
                   <span className="flex items-center gap-2.5">
                     {item.key !== 'all' && <span className={`hidden h-2.5 w-2.5 rounded-full ring-1 ring-inset ring-black/10 lg:block ${CATEGORY_STYLE[item.key].tile}`} />}
@@ -235,7 +235,7 @@ const Inventory = () => {
           </div>
 
           {selectionMode && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3 text-white">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-espresso px-4 py-3 text-white">
               <span className="text-sm">{selectedIds.size}개 선택됨</span>
               <div className="flex gap-2">
                 <button type="button" onClick={toggleAllVisible} disabled={!visibleIds.length} className="btn px-3 py-2 text-white/80 hover:bg-white/10 hover:text-white">
@@ -260,7 +260,7 @@ const Inventory = () => {
               {items.length === 0 ? (
                 <>
                   <p className="font-semibold text-ink">식재료함이 비어 있어요</p>
-                  <Link to="/" className="btn btn-green">영수증 올리러 가기</Link>
+                  <Link to="/" className="btn btn-accent">영수증 올리러 가기</Link>
                 </>
               ) : (
                 <p className="text-sm text-muted">조건에 맞는 식재료가 없어요.</p>
@@ -330,13 +330,13 @@ const InventoryCard = ({ item, selectionMode, selected, onSelect, onOpen }) => {
           else onOpen();
         }
       }}
-      className={`group card relative flex cursor-pointer flex-col p-3 outline-none transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-forest/20 ${selected ? 'border-forest ring-2 ring-forest' : ''}`}
+      className={`group card relative flex cursor-pointer flex-col p-3 outline-none transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-caramel/20 ${selected ? 'border-caramel ring-2 ring-caramel' : ''}`}
       aria-label={selectionMode ? `${name} ${selected ? '선택 해제' : '선택'}` : `${name} 상세정보 보기`}
       aria-pressed={selectionMode ? selected : undefined}
       aria-haspopup={selectionMode ? undefined : 'dialog'}
     >
       {selectionMode && (
-        <span className={`absolute right-5 top-5 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors ${selected ? 'border-forest bg-forest text-white' : 'border-line bg-paper text-transparent'}`} aria-hidden="true">
+        <span className={`absolute right-5 top-5 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors ${selected ? 'border-caramel bg-caramel text-on-accent' : 'border-line bg-paper text-transparent'}`} aria-hidden="true">
           <Check size={14} strokeWidth={3} />
         </span>
       )}

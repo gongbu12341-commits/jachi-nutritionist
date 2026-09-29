@@ -51,7 +51,7 @@ const Signup = () => {
     <AuthLayout
       title="자취영양사 시작하기"
       subtitle="1분이면 가입하고 첫 영수증을 올릴 수 있어요."
-      footer={<>이미 계정이 있으신가요? <Link to="/login" className="font-semibold text-forest hover:underline">로그인</Link></>}
+      footer={<>이미 계정이 있으신가요? <Link to="/login" className="font-semibold text-caramel hover:underline">로그인</Link></>}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <TextField id="signup-email" label="이메일 (로그인에 사용됩니다)" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />

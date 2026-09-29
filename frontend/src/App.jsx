@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 
 import Navbar from './components/Navbar';
@@ -12,15 +12,42 @@ import FindPassword from './pages/FindPassword';
 import MyPage from './pages/MyPage';
 import Inventory from './pages/Inventory';
 import PostEditor from './pages/PostEditor';
-import { getCurrentUser, logout } from './api/api';
+import LevelToast from './components/LevelToast';
+import { checkAttendance, getCurrentUser, logout } from './api/api';
 
 function App() {
   // 💡 유저 객체 { user_id, user_name, user_email } / 비로그인이면 null
   const [user, setUser] = useState(getCurrentUser());
+  // ⭐ 내 레벨 정보 (GET/POST /api/levels 응답) - 상단 메뉴·마이페이지가 함께 쓴다.
+  const [myLevel, setMyLevel] = useState(null);
+  const [levelToast, setLevelToast] = useState(null);
+  const closeLevelToast = useCallback(() => setLevelToast(null), []);
+
+  // 로그인한 회원이 사이트에 들어오면 오늘 출석을 체크한다. (하루 1번만 경험치 지급)
+  const userId = user?.user_id;
+  useEffect(() => {
+    if (!userId) return undefined;
+    let cancelled = false;
+    checkAttendance()
+      .then((result) => {
+        if (cancelled) return;
+        setMyLevel(result);
+        if (result.leveled_up) {
+          setLevelToast({ level: result.level, leveledUp: true, title: `레벨 업! Lv.${result.level} ${result.title}`, message: `출석 경험치 +${result.gained_exp}로 한 단계 성장했어요.` });
+        } else if (result.newly_attended) {
+          setLevelToast({ level: result.level, title: `출석 완료! 경험치 +${result.gained_exp}`, message: `Lv.${result.level} ${result.title} · 누적 ${result.exp} EXP` });
+        }
+      })
+      .catch(() => {
+        // 출석 체크 실패는 다른 기능에 영향을 주지 않도록 조용히 넘어간다.
+      });
+    return () => { cancelled = true; };
+  }, [userId]);
 
   const handleLogout = () => {
     logout();
     setUser(null);
+    setMyLevel(null);
   };
 
   return (
@@ -36,7 +63,7 @@ function App() {
               각 컴포넌트에서 useAuthGuard로 막고 로그인 화면으로 보냅니다. */}
         <Route path="*" element={
           <div className="min-h-screen bg-cream flex flex-col">
-            <Navbar userName={user?.user_name} onLogout={handleLogout} />
+            <Navbar userName={user?.user_name} userLevel={myLevel?.level} onLogout={handleLogout} />
             <main className="flex-1">
               <Routes>
                 <Route path="/" element={<Home user={user} />} />
@@ -50,12 +77,13 @@ function App() {
                 {/* 🙋 마이페이지: 로그인 필수 - 비로그인이면 로그인 화면으로 */}
                 <Route
                   path="/mypage"
-                  element={user ? <MyPage user={user} onUpdateUser={setUser} onLogout={handleLogout} /> : <Navigate to="/login" replace state={{ from: '/mypage' }} />}
+                  element={user ? <MyPage user={user} myLevel={myLevel} onLevelLoaded={setMyLevel} onUpdateUser={setUser} onLogout={handleLogout} /> : <Navigate to="/login" replace state={{ from: '/mypage' }} />}
                 />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </main>
             <Footer />
+            <LevelToast toast={levelToast} onClose={closeLevelToast} />
           </div>
         } />
       </Routes>

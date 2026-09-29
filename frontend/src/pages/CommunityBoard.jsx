@@ -18,6 +18,7 @@ import {
 } from '../api/api';
 import { useAuthGuard } from '../hooks/useAuthGuard';
 import RecipeCard from '../components/RecipeCard';
+import LevelBadge from '../components/LevelBadge';
 import { CardGridSkeleton } from '../components/PopularPosts';
 import {
   POST_CATEGORIES,
@@ -358,7 +359,7 @@ const CommunityBoard = () => {
 
               {activeFilterCount >
                 0 && (
-                <span className="rounded-full bg-ink px-1.5 text-[11px] text-white">
+                <span className="rounded-full bg-espresso px-1.5 text-[11px] text-white">
                   {
                     activeFilterCount
                   }
@@ -429,7 +430,7 @@ const CommunityBoard = () => {
                       className={`rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors ${
                         activeTab ===
                         tab
-                          ? 'bg-ink text-white'
+                          ? 'bg-espresso text-white'
                           : 'bg-cream text-muted hover:text-ink'
                       }`}
                     >
@@ -524,8 +525,8 @@ const CommunityBoard = () => {
 
             {/* 내 보유 재료 */}
             {hasPantry && (
-              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-sage/70 px-4 py-3">
-                <span className="text-sm font-medium text-forest">
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-butter/70 px-4 py-3">
+                <span className="text-sm font-medium text-caramel">
                   내 재료로 만들 수
                   있는 글만
                 </span>
@@ -541,7 +542,7 @@ const CommunityBoard = () => {
                         .checked,
                     )
                   }
-                  className="h-4 w-4 accent-[#2E5A3E]"
+                  className="h-4 w-4 accent-caramel"
                 />
               </label>
             )}
@@ -662,7 +663,7 @@ const FeaturedBanner = ({
   post,
   isLoading,
 }) => (
-  <section className="relative overflow-hidden rounded-[32px] bg-ink text-white">
+  <section className="relative overflow-hidden rounded-[32px] bg-espresso text-white">
     {post?.image_url && (
       <img
         src={post.image_url}
@@ -672,13 +673,13 @@ const FeaturedBanner = ({
     )}
 
     <div
-      className="absolute inset-0 bg-gradient-to-r from-ink via-ink/85 to-ink/40"
+      className="absolute inset-0 bg-gradient-to-r from-espresso via-espresso/85 to-espresso/40"
       aria-hidden="true"
     />
 
     <div className="relative grid items-center gap-8 p-7 sm:p-10 md:grid-cols-[1fr_auto]">
       <div>
-        <p className="text-xs font-semibold tracking-[0.18em] text-lime">
+        <p className="text-xs font-semibold tracking-[0.18em] text-honey">
           COMMUNITY
         </p>
 
@@ -700,7 +701,7 @@ const FeaturedBanner = ({
             to={`/community/${post.post_id}`}
             className="group flex w-full gap-4 rounded-3xl bg-paper p-3 text-body shadow-lift md:w-[420px]"
           >
-            <div className="h-36 w-32 shrink-0 overflow-hidden rounded-2xl bg-sage">
+            <div className="h-36 w-32 shrink-0 overflow-hidden rounded-2xl bg-butter">
               {post.image_url && (
                 <img
                   src={
@@ -728,14 +729,12 @@ const FeaturedBanner = ({
                 {post.title}
               </p>
 
-              <p className="mt-1 text-xs text-muted">
-                By{' '}
-                {
-                  post.author_name
-                }
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                <span className="truncate">By {post.author_name}</span>
+                <LevelBadge level={post.author_level} />
               </p>
 
-              <span className="mt-auto flex items-center gap-1 text-sm font-semibold text-forest">
+              <span className="mt-auto flex items-center gap-1 text-sm font-semibold text-caramel">
                 레시피 보기
 
                 <ArrowRight

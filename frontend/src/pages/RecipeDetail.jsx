@@ -8,6 +8,8 @@ import { FREE_BOARD, formatPostDate, getPostCategoryStyle } from '../utils/postC
 import { buildPantryNames, hasIngredient } from '../utils/recipeMatch';
 import { useAuthGuard } from '../hooks/useAuthGuard';
 import ToolIcon from '../components/ToolIcon';
+import LevelAvatar from '../components/LevelAvatar';
+import LevelBadge from '../components/LevelBadge';
 import { useNotice } from '../context/NoticeContext';
 
 const RecipeDetail = () => {
@@ -298,7 +300,7 @@ const RecipeDetail = () => {
           ))}
         </div>
         {/* 👍 Post_like 토글 - 누르면 +1, 다시 누르면 취소 */}
-        <button onClick={handleToggleLike} disabled={isLiking} aria-pressed={liked} className={`btn ${liked ? 'btn-green' : 'btn-secondary'}`}>
+        <button onClick={handleToggleLike} disabled={isLiking} aria-pressed={liked} className={`btn ${liked ? 'btn-accent' : 'btn-secondary'}`}>
           <ThumbsUp size={16} className={liked ? 'fill-white' : ''} />
           {post.like_count}
         </button>
@@ -329,7 +331,7 @@ const RecipeDetail = () => {
           onClick={handleAddComment}
           disabled={isCommenting || !inputText.trim()}
           aria-label={isCommenting ? '댓글 저장 중' : '댓글 등록'}
-          className="absolute right-2 flex h-10 w-10 items-center justify-center rounded-xl bg-ink text-white transition-colors hover:bg-forest disabled:opacity-30"
+          className="absolute right-2 flex h-10 w-10 items-center justify-center rounded-xl bg-espresso text-white transition-colors hover:bg-caramel-dark hover:text-on-accent disabled:opacity-30"
         >
           {isCommenting ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}
         </button>
@@ -339,12 +341,13 @@ const RecipeDetail = () => {
       <ul className="mt-6 divide-y divide-line">
         {commentList.map((comment) => (
           <li key={comment.comment_id} className="flex gap-3 py-4">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cream-deep text-sm font-semibold text-ink">{comment.user_name?.slice(0, 1)}</span>
+            <LevelAvatar level={comment.user_level} className="h-9 w-9 shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm">
+                <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
                   <span className="font-semibold text-ink">{comment.user_name}</span>
-                  <span className="ml-2 text-xs text-muted">{formatRelativeTime(comment.created_at)}</span>
+                  <LevelBadge level={comment.user_level} />
+                  <span className="ml-0.5 text-xs text-muted">{formatRelativeTime(comment.created_at)}</span>
                 </p>
                 {comment.user_id === me?.user_id && editingCommentId !== comment.comment_id && (
                   <div className="flex">
@@ -378,7 +381,7 @@ const RecipeDetail = () => {
                     aria-label="댓글 수정 내용"
                     className="input py-2 text-sm"
                   />
-                  <button onClick={() => handleEditComment(comment.comment_id)} aria-label="댓글 수정 완료" className="icon-btn text-forest"><Check size={17} /></button>
+                  <button onClick={() => handleEditComment(comment.comment_id)} aria-label="댓글 수정 완료" className="icon-btn text-caramel"><Check size={17} /></button>
                   <button onClick={() => { setEditingCommentId(null); setEditCommentText(''); }} aria-label="댓글 수정 취소" className="icon-btn"><X size={17} /></button>
                 </div>
               ) : (
@@ -397,8 +400,9 @@ const RecipeDetail = () => {
   const byline = (
     <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
       <span className="flex items-center gap-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-lime text-xs font-bold text-ink">{post.author_name?.slice(0, 1)}</span>
+        <LevelAvatar level={post.author_level} className="h-8 w-8" />
         <span>By <b className="font-semibold text-ink">{post.author_name}</b></span>
+        <LevelBadge level={post.author_level} />
       </span>
       <span>{formatPostDate(post.created_at)}</span>
       <span className="flex items-center gap-1"><Eye size={15} /> {post.view_count}</span>
@@ -475,7 +479,7 @@ const RecipeDetail = () => {
               <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {tools.map((tool) => (
                   <li key={tool} className="card flex flex-col items-center gap-2 px-3 py-5 text-center">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream text-forest"><ToolIcon name={tool} size={22} /></span>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream text-caramel"><ToolIcon name={tool} size={22} /></span>
                     <span className="text-sm font-medium text-ink">{tool}</span>
                   </li>
                 ))}
@@ -506,8 +510,8 @@ const RecipeDetail = () => {
           {post.image_url ? (
             <img src={post.image_url} alt={post.title} className="aspect-square w-full rounded-[28px] object-cover shadow-soft" />
           ) : (
-            <div className="flex aspect-[4/3] w-full items-center justify-center rounded-[28px] bg-sage lg:aspect-square">
-              <UtensilsCrossed size={42} strokeWidth={1.4} className="text-forest/40" />
+            <div className="flex aspect-[4/3] w-full items-center justify-center rounded-[28px] bg-butter lg:aspect-square">
+              <UtensilsCrossed size={42} strokeWidth={1.4} className="text-caramel/40" />
             </div>
           )}
 
@@ -518,7 +522,7 @@ const RecipeDetail = () => {
                 {detail?.servings != null && <span className="rounded-full bg-paper px-3 py-1 text-xs font-semibold text-ink">{detail.servings}인분 기준</span>}
               </div>
               {hasPantry && (
-                <p className="mt-2 text-sm text-forest">식재료함에 {ingredientRows.length}개 중 <b>{ownedCount}개</b>가 있어요</p>
+                <p className="mt-2 text-sm text-caramel">식재료함에 {ingredientRows.length}개 중 <b>{ownedCount}개</b>가 있어요</p>
               )}
               <ul className="mt-4 space-y-2.5">
                 {ingredientRows.map((item, index) => {
@@ -526,7 +530,7 @@ const RecipeDetail = () => {
                   return (
                     <li key={`${item.name}-${index}`} className="flex items-center gap-3 text-[15px]">
                       {owned
-                        ? <CircleCheck size={20} className="shrink-0 fill-forest text-white" aria-label="보유" />
+                        ? <CircleCheck size={20} className="shrink-0 fill-caramel text-white" aria-label="보유" />
                         : <CircleCheck size={20} className="shrink-0 text-muted/40" aria-hidden="true" />}
                       <span className={owned ? 'font-medium text-ink' : 'text-body'}>
                         {item.amount && <b className="mr-1.5 font-semibold text-ink">{item.amount}</b>}
@@ -537,7 +541,7 @@ const RecipeDetail = () => {
                 })}
               </ul>
               {isLoggedIn && (
-                <Link to="/inventory" className="btn mt-6 rounded-xl border-2 border-forest bg-paper text-forest hover:bg-sage">
+                <Link to="/inventory" className="btn mt-6 rounded-xl border-2 border-caramel bg-paper text-caramel hover:bg-butter">
                   <Boxes size={16} /> 내 식재료함 보기
                 </Link>
               )}

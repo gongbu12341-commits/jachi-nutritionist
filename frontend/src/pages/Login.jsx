@@ -52,7 +52,7 @@ const Login = ({ onLogin }) => {
     <AuthLayout
       title="다시 만나서 반가워요"
       subtitle="로그인하고 오늘의 식재료를 확인해 보세요."
-      footer={<>아직 계정이 없으신가요? <Link to="/signup" className="font-semibold text-forest hover:underline">회원가입</Link></>}
+      footer={<>아직 계정이 없으신가요? <Link to="/signup" className="font-semibold text-caramel hover:underline">회원가입</Link></>}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <TextField id="login-email" label="이메일" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -63,7 +63,7 @@ const Login = ({ onLogin }) => {
               type="checkbox"
               checked={saveEmail}
               onChange={(e) => setSaveEmail(e.target.checked)}
-              className="h-4 w-4 accent-[#2E5A3E]"
+              className="h-4 w-4 accent-caramel"
             />
             <span className="text-sm text-muted">이메일 저장</span>
           </label>

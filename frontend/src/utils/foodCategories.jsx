@@ -13,13 +13,14 @@ export const FOOD_CATEGORIES = [
 ];
 
 export const CATEGORY_STYLE = {
-  vegetable: { label: '채소', tile: 'bg-sage', icon: 'text-forest' },
-  fruit: { label: '과일', tile: 'bg-rose-50', icon: 'text-rose-500' },
-  meat: { label: '육류', tile: 'bg-peach-soft', icon: 'text-terra' },
-  seafood: { label: '해산물', tile: 'bg-sky-50', icon: 'text-sky-600' },
-  dairy: { label: '유제품·달걀', tile: 'bg-amber-50', icon: 'text-amber-600' },
-  grain: { label: '곡류', tile: 'bg-[#F3EBDB]', icon: 'text-[#95662B]' },
-  drink: { label: '음료', tile: 'bg-indigo-50', icon: 'text-indigo-500' },
+  // 노랑·주황·갈색·베이지 안에서 분류마다 조금씩 다른 톤을 쓴다.
+  vegetable: { label: '채소', tile: 'bg-butter', icon: 'text-caramel' },
+  fruit: { label: '과일', tile: 'bg-peach-soft', icon: 'text-terra' },
+  meat: { label: '육류', tile: 'bg-tile-meat', icon: 'text-terra' },
+  seafood: { label: '해산물', tile: 'bg-tile-seafood', icon: 'text-muted' },
+  dairy: { label: '유제품·달걀', tile: 'bg-tile-dairy', icon: 'text-caramel' },
+  grain: { label: '곡류', tile: 'bg-tile-grain', icon: 'text-caramel-dark' },
+  drink: { label: '음료', tile: 'bg-tile-drink', icon: 'text-caramel' },
   other: { label: '양념·기타', tile: 'bg-cream-deep', icon: 'text-muted' },
 };
 

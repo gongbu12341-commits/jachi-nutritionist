@@ -22,14 +22,14 @@ const Landing = () => {
       <section className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 pb-16 pt-12 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:pt-20">
         <div className="animate-fade-up">
           <span className="eyebrow">
-            <Sprout size={14} className="text-forest" />
-            <span><b className="font-semibold text-forest">영수증 한 장</b>이면 충분해요</span>
+            <Sprout size={14} className="text-caramel" />
+            <span><b className="font-semibold text-caramel">영수증 한 장</b>이면 충분해요</span>
           </span>
           <h1 className="mt-6 text-[40px] font-extrabold leading-[1.15] sm:text-[54px]">
             냉장고 속 재료로<br />
             오늘 한 끼, <span className="relative whitespace-nowrap">
               <span className="relative z-10">든든하게</span>
-              <span className="absolute inset-x-0 bottom-1.5 -z-0 h-3 rounded-full bg-lime/70 sm:h-4" aria-hidden="true" />
+              <span className="absolute inset-x-0 bottom-1.5 -z-0 h-3 rounded-full bg-honey/70 sm:h-4" aria-hidden="true" />
             </span>
           </h1>
           <p className="mt-6 max-w-md text-[17px] leading-relaxed text-muted">
@@ -45,7 +45,7 @@ const Landing = () => {
             <div className="mt-10 flex items-center gap-3">
               <div className="flex -space-x-2">
                 {authors.map((name, i) => (
-                  <span key={name} className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-cream text-xs font-bold text-ink ${['bg-lime', 'bg-peach', 'bg-sage'][i]}`}>
+                  <span key={name} className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-cream text-xs font-bold ${['bg-honey text-on-honey', 'bg-peach text-ink', 'bg-butter text-ink'][i]}`}>
                     {name.slice(0, 1)}
                   </span>
                 ))}
@@ -66,8 +66,8 @@ const Landing = () => {
         <SectionHeading eyebrow="HOW IT WORKS" title="세 단계면 식재료 관리 끝" />
         <ol className="mt-10 grid gap-5 md:grid-cols-3">
           <Step no="01" icon={ReceiptText} tone="bg-peach-soft text-terra" title="영수증 찍기" desc="마트 영수증을 올리면 OCR이 품목과 가격을 읽어요. 영양 정보도 함께 매칭돼요." />
-          <Step no="02" icon={Boxes} tone="bg-sage text-forest" title="식재료함 정리" desc="채소·육류·유제품처럼 종류별로 자동 분류돼요. 수량과 가격도 언제든 고칠 수 있어요." />
-          <Step no="03" icon={ChefHat} tone="bg-lime/50 text-ink" title="레시피 추천" desc="가진 재료와 겹치는 자취생 레시피를 찾아 드려요. 예산으로도 골라볼 수 있어요." />
+          <Step no="02" icon={Boxes} tone="bg-butter text-caramel" title="식재료함 정리" desc="채소·육류·유제품처럼 종류별로 자동 분류돼요. 수량과 가격도 언제든 고칠 수 있어요." />
+          <Step no="03" icon={ChefHat} tone="bg-honey/50 text-ink" title="레시피 추천" desc="가진 재료와 겹치는 자취생 레시피를 찾아 드려요. 예산으로도 골라볼 수 있어요." />
         </ol>
       </section>
 
@@ -82,14 +82,14 @@ const Landing = () => {
 
       {/* 마무리 CTA */}
       <section className="mx-auto max-w-6xl px-5 sm:px-8">
-        <div className="relative overflow-hidden rounded-[32px] bg-ink px-8 py-12 text-white sm:px-14">
+        <div className="relative overflow-hidden rounded-[32px] bg-espresso px-8 py-12 text-white sm:px-14">
           <div className="absolute -right-16 -top-24 h-72 w-72 rounded-full border-[36px] border-white/5" aria-hidden="true" />
           <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
             <div>
               <h2 className="text-2xl font-bold text-white sm:text-3xl">혼자 사는 식탁도 정리되면 든든해요</h2>
               <p className="mt-2 text-white/65">가입하고 첫 영수증을 올려보세요. 1분이면 충분해요.</p>
             </div>
-            <Link to="/signup" className="btn btn-lg shrink-0 bg-lime text-ink hover:bg-white">시작하기 <ArrowRight size={17} /></Link>
+            <Link to="/signup" className="btn btn-lg shrink-0 bg-honey text-on-honey hover:bg-paper hover:text-ink">시작하기 <ArrowRight size={17} /></Link>
           </div>
         </div>
       </section>
@@ -99,7 +99,7 @@ const Landing = () => {
 
 const SectionHeading = ({ eyebrow, title }) => (
   <div>
-    <p className="text-xs font-semibold tracking-[0.18em] text-forest">{eyebrow}</p>
+    <p className="text-xs font-semibold tracking-[0.18em] text-caramel">{eyebrow}</p>
     <h2 className="mt-2 text-3xl font-bold sm:text-[34px]">{title}</h2>
   </div>
 );
@@ -126,7 +126,7 @@ const HeroVisual = () => (
       <div className="rounded-[32px] bg-cream/70 p-4">
         <div className="flex items-center justify-between text-[10px] font-semibold text-ink"><span>9:41</span><span>●●●</span></div>
         <div className="mt-4 flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-lime text-xs font-bold">자</span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-honey text-xs font-bold text-on-honey">자</span>
           <span className="text-xs font-semibold text-ink">자취생님, 안녕하세요</span>
         </div>
         <p className="mt-3 text-lg font-bold leading-snug text-ink">오늘은 뭐 해먹을까요?</p>
@@ -144,7 +144,7 @@ const HeroVisual = () => (
         <p className="mt-4 text-xs font-bold text-ink">내 재료로 만들 수 있어요</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <MiniRecipe title="대파 달걀볶음밥" tone="bg-peach" match="3/3" />
-          <MiniRecipe title="두부 된장찌개" tone="bg-sage" match="4/5" />
+          <MiniRecipe title="두부 된장찌개" tone="bg-butter" match="4/5" />
         </div>
       </div>
     </div>
@@ -164,10 +164,10 @@ const HeroVisual = () => (
       <p className="mt-3 text-[11px] text-ink/70">예산 레시피</p>
       <p className="text-lg font-bold text-ink">5,000원</p>
     </div>
-    <div className="absolute -right-10 bottom-20 hidden w-32 rounded-2xl bg-lime p-3.5 shadow-lift sm:block">
-      <Boxes size={17} className="text-ink" />
-      <p className="mt-3 text-[11px] text-ink/70">보유 식재료</p>
-      <p className="text-lg font-bold text-ink">18종</p>
+    <div className="absolute -right-10 bottom-20 hidden w-32 rounded-2xl bg-honey p-3.5 text-on-honey shadow-lift sm:block">
+      <Boxes size={17} />
+      <p className="mt-3 text-[11px] opacity-70">보유 식재료</p>
+      <p className="text-lg font-bold">18종</p>
     </div>
   </div>
 );
@@ -177,7 +177,7 @@ const MiniRecipe = ({ title, tone, match }) => (
     <div className={`flex h-16 items-center justify-center ${tone}`}><ChefHat size={20} className="text-ink/60" /></div>
     <div className="p-2">
       <p className="truncate text-[10px] font-semibold text-ink">{title}</p>
-      <p className="text-[9px] text-forest">보유 재료 {match}</p>
+      <p className="text-[9px] text-caramel">보유 재료 {match}</p>
     </div>
   </div>
 );

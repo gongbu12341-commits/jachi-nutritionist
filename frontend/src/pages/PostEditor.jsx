@@ -225,7 +225,7 @@ const PostEditor = () => {
                 <ul className="mt-3 flex flex-wrap gap-2">
                   {form.tools.map((tool) => (
                     <li key={tool} className="flex items-center gap-1.5 rounded-full border border-line bg-paper py-1.5 pl-2.5 pr-1.5 text-sm font-medium text-ink">
-                      <ToolIcon name={tool} size={15} className="text-forest" />
+                      <ToolIcon name={tool} size={15} className="text-caramel" />
                       {tool}
                       <button type="button" onClick={() => set({ tools: form.tools.filter((t) => t !== tool) })} aria-label={`${tool} 삭제`} className="rounded-full p-0.5 text-muted hover:bg-cream hover:text-ink"><X size={14} /></button>
                     </li>
@@ -342,7 +342,7 @@ const CategoryChip = ({ label, active, disabled, onClick }) => (
     onClick={onClick}
     disabled={disabled}
     aria-pressed={active}
-    className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${active ? 'border-ink bg-ink text-white' : 'border-line bg-paper text-muted hover:text-ink'}`}
+    className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${active ? 'border-espresso bg-espresso text-white' : 'border-line bg-paper text-muted hover:text-ink'}`}
   >
     {label}
   </button>
@@ -356,7 +356,7 @@ const TitleInput = ({ value, onChange, disabled, placeholder }) => (
     maxLength={45}
     onChange={(e) => onChange(e.target.value)}
     placeholder={placeholder}
-    className="w-full border-b-2 border-line bg-transparent pb-3 text-3xl font-extrabold tracking-tight text-ink outline-none transition-colors placeholder:text-muted/40 focus:border-forest sm:text-4xl"
+    className="w-full border-b-2 border-line bg-transparent pb-3 text-3xl font-extrabold tracking-tight text-ink outline-none transition-colors placeholder:text-muted/40 focus:border-caramel sm:text-4xl"
   />
 );
 
@@ -368,7 +368,7 @@ const SectionTitle = ({ title, hint }) => (
 );
 
 const MetaInput = ({ id, label, unit, value, onChange, disabled, min = 0, max }) => (
-  <label htmlFor={id} className="block rounded-2xl border border-line bg-paper px-4 py-3 focus-within:border-forest focus-within:ring-4 focus-within:ring-sage">
+  <label htmlFor={id} className="block rounded-2xl border border-line bg-paper px-4 py-3 focus-within:border-caramel focus-within:ring-4 focus-within:ring-butter">
     <span className="text-[11px] font-semibold text-muted">{label}</span>
     <span className="mt-0.5 flex items-baseline gap-1">
       <input

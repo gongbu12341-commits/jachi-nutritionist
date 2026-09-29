@@ -19,7 +19,7 @@ const OcrResult = ({ items = [], onClose, onSave }) => {
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="ocr-title">
       <div className="modal flex max-h-[88vh] max-w-lg flex-col">
         <header className="flex items-center gap-3 border-b border-line p-6">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sage text-forest"><CheckCircle2 size={22} /></span>
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-butter text-caramel"><CheckCircle2 size={22} /></span>
           <div>
             <h2 id="ocr-title" className="text-lg font-bold">영수증 분석 완료</h2>
             <p className="text-sm text-muted">{items.length}개 품목을 찾았어요. 저장 전에 확인해 주세요.</p>
@@ -68,7 +68,7 @@ const OcrResult = ({ items = [], onClose, onSave }) => {
           </div>
           <div className="flex gap-2.5">
             <button type="button" onClick={onClose} className="btn btn-secondary flex-1 py-3">다시 찍기</button>
-            <button type="button" onClick={handleSaveClick} className="btn btn-green flex-1 py-3">식재료함에 저장</button>
+            <button type="button" onClick={handleSaveClick} className="btn btn-accent flex-1 py-3">식재료함에 저장</button>
           </div>
         </footer>
       </div>

@@ -196,6 +196,35 @@ function authHeaders() {
   return { Authorization: `Bearer ${me.token}` };
 }
 
+// ---------------------------------------------------------
+// ⭐ 회원 레벨 · 출석 API
+//    응답: { level, title, exp, current_level_exp, next_level_exp,
+//           breakdown: { post_exp, like_exp, rating_exp, attendance_exp }, attended_today }
+// ---------------------------------------------------------
+
+// GET /api/levels/me
+export async function getMyLevel() {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+
+  const response = await fetch(`${API_BASE}/api/levels/me`, { headers });
+  const data = await response.json();
+  if (!response.ok) throw new Error(getErrorMessage(data, '레벨 정보를 불러오지 못했습니다.'));
+  return data;
+}
+
+// POST /api/levels/attendance → 위 응답 + { newly_attended, gained_exp, leveled_up }
+//    하루에 여러 번 불러도 경험치는 한 번만 오른다.
+export async function checkAttendance() {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+
+  const response = await fetch(`${API_BASE}/api/levels/attendance`, { method: 'POST', headers });
+  const data = await response.json();
+  if (!response.ok) throw new Error(getErrorMessage(data, '출석 체크에 실패했습니다.'));
+  return data;
+}
+
 // GET /api/inventory/list → { items, total_price, total_calories }
 export async function getInventoryList() {
   const headers = authHeaders();

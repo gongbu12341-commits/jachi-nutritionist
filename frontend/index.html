@@ -5,6 +5,17 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>자취영양사</title>
+    <!-- 화면이 그려지기 전에 라이트/다크 모드를 정해 번쩍임을 막는다. (useTheme.js와 같은 규칙) -->
+    <script>
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem('jachi-theme'); } catch (e) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -19,7 +19,7 @@ const NoticeModal = ({
     <div className="overlay z-[60]" role="dialog" aria-modal="true" aria-labelledby="notice-title">
       <div className="modal max-w-sm p-7">
         <div className="flex flex-col items-center text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-forest">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-butter text-caramel">
             <Info size={22} />
           </span>
           <h2 id="notice-title" className="mt-4 text-lg font-bold">{title}</h2>

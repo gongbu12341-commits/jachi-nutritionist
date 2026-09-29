@@ -3,10 +3,10 @@ export const POST_CATEGORIES = ['비건식', '다이어트', '맛', '가성비',
 export const FREE_BOARD = '자유게시판';
 
 export const POST_CATEGORY_STYLE = {
-  비건식: 'bg-sage text-forest',
-  다이어트: 'bg-sky-50 text-sky-700',
+  비건식: 'bg-butter text-caramel',
+  다이어트: 'bg-tile-drink text-caramel-dark',
   맛: 'bg-peach-soft text-terra',
-  가성비: 'bg-lime/60 text-ink',
+  가성비: 'bg-honey/60 text-on-honey dark:bg-honey',
   자유게시판: 'bg-cream-deep text-muted',
 };
 

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, UtensilsCrossed, Wallet, X } from 'lucide-react';
 import { getRecipesUnderBudget } from '../api/api';
+import LevelBadge from './LevelBadge';
 
 const PRESETS = [3000, 5000, 10000, 20000];
 
@@ -69,7 +70,7 @@ const BudgetModal = ({ onClose }) => {
               value={budget}
               aria-label="예산 금액"
               onChange={(e) => changeBudget(Number(e.target.value))}
-              className="mt-4 w-full accent-[#2E5A3E]"
+              className="mt-4 w-full accent-caramel"
             />
             <div className="mt-3 flex flex-wrap gap-2">
               {PRESETS.map((value) => (
@@ -77,7 +78,7 @@ const BudgetModal = ({ onClose }) => {
                   key={value}
                   type="button"
                   onClick={() => changeBudget(value)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${budget === value ? 'bg-ink text-white' : 'bg-paper text-muted hover:text-ink'}`}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${budget === value ? 'bg-espresso text-white' : 'bg-paper text-muted hover:text-ink'}`}
                 >
                   {value.toLocaleString()}원
                 </button>
@@ -108,13 +109,13 @@ const BudgetModal = ({ onClose }) => {
                     {post.image_url ? (
                       <img src={post.image_url} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
                     ) : (
-                      <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-sage text-forest/60"><UtensilsCrossed size={20} /></span>
+                      <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-butter text-caramel/60"><UtensilsCrossed size={20} /></span>
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold text-ink">{post.title}</p>
-                      <p className="mt-0.5 text-xs text-muted">by {post.author_name}</p>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><span className="truncate">by {post.author_name}</span><LevelBadge level={post.author_level} /></p>
                     </div>
-                    <span className="shrink-0 pr-2 text-sm font-bold text-forest">{post.recipe_price?.toLocaleString()}원</span>
+                    <span className="shrink-0 pr-2 text-sm font-bold text-caramel">{post.recipe_price?.toLocaleString()}원</span>
                   </button>
                 </li>
               ))}

@@ -3,10 +3,12 @@ import { ChevronDown, LogIn, LogOut, Menu, UserCog, X } from 'lucide-react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import BudgetModal from './BudgetModal';
 import Logo from './Logo';
+import LevelAvatar from './LevelAvatar';
+import ThemeToggle from './ThemeToggle';
 import { useAuthGuard } from '../hooks/useAuthGuard';
 
 // userName이 없으면 비회원 탐색 모드로 로그인 버튼만 노출한다.
-const Navbar = ({ userName, onLogout }) => {
+const Navbar = ({ userName, userLevel, onLogout }) => {
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState(null); // 'user' | null
@@ -46,7 +48,7 @@ const Navbar = ({ userName, onLogout }) => {
   return (
     <>
       <header className="sticky top-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4">
-        <nav ref={menuRef} className="relative mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-full bg-ink py-2 pl-5 pr-2 text-white shadow-lift">
+        <nav ref={menuRef} className="relative mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-full bg-espresso py-2 pl-5 pr-2 text-white shadow-lift">
           <Link to="/" className="flex shrink-0 items-center gap-2 transition-opacity hover:opacity-85">
             <Logo className="h-7 w-7" />
             <span className="text-[17px] font-bold tracking-tight">자취영양사</span>
@@ -64,6 +66,7 @@ const Navbar = ({ userName, onLogout }) => {
           </ul>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            <ThemeToggle className="flex h-10 w-10 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white" />
             {userName ? (
               <div className="relative">
                 <button
@@ -72,10 +75,9 @@ const Navbar = ({ userName, onLogout }) => {
                   aria-expanded={openMenu === 'user'}
                   className="flex items-center gap-2 rounded-full bg-paper py-1.5 pl-1.5 pr-3 text-sm font-semibold text-ink transition-colors hover:bg-cream"
                 >
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-lime text-xs font-bold text-ink">
-                    {userName.slice(0, 1)}
-                  </span>
+                  <LevelAvatar level={userLevel} className="h-7 w-7" />
                   <span className="hidden max-w-24 truncate sm:inline">{userName}</span>
+                  {userLevel && <span className="hidden text-xs font-bold text-caramel sm:inline">Lv.{userLevel}</span>}
                   <ChevronDown size={15} className="text-muted" />
                 </button>
                 {openMenu === 'user' && (
@@ -106,7 +108,7 @@ const Navbar = ({ userName, onLogout }) => {
           </div>
 
           {isMobileMenuOpen && (
-            <div className="absolute inset-x-0 top-full mt-2 animate-fade-up rounded-3xl bg-ink p-2 shadow-lift md:hidden">
+            <div className="absolute inset-x-0 top-full mt-2 animate-fade-up rounded-3xl bg-espresso p-2 shadow-lift md:hidden">
               {links.map((link) => (
                 <NavLink key={link.to} to={link.to} end={link.end} onClick={() => setIsMobileMenuOpen(false)} className={({ isActive }) => `block rounded-2xl px-4 py-3 text-sm font-medium ${isActive ? 'bg-white/10 text-white' : 'text-white/70'}`}>
                   {link.label}

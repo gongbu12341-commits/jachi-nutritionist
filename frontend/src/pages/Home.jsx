@@ -5,6 +5,7 @@ import { ArrowRight, ChefHat, ChevronRight, Loader2, ReceiptText } from 'lucide-
 import { addInventoryItems, getInventoryList, getOcrHistory, getPosts } from '../api/api';
 import Landing from '../components/Landing';
 import RecipeCard from '../components/RecipeCard';
+import LevelBadge from '../components/LevelBadge';
 import { CardGridSkeleton } from '../components/PopularPosts';
 import UploadCard from '../components/UploadCard';
 import ReceiptDetail from '../components/ReceiptDetail';
@@ -147,7 +148,7 @@ const Dashboard = ({ user }) => {
           </div>
         ) : (
           <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-forest"><ChefHat size={22} /></span>
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-butter text-caramel"><ChefHat size={22} /></span>
             <p className="font-semibold text-ink">{ingredients.length ? '겹치는 재료가 있는 레시피가 아직 없어요' : '식재료함이 비어 있어요'}</p>
             <p className="text-sm text-muted">
               {ingredients.length ? '커뮤니티에서 다른 레시피를 둘러보거나 직접 공유해 보세요.' : '영수증을 올리면 가진 재료로 만들 수 있는 레시피를 추천해 드려요.'}
@@ -167,8 +168,8 @@ const Dashboard = ({ user }) => {
 const PantrySummary = ({ isLoading, count, totals }) => {
   const macroTotal = totals.protein + totals.fat + totals.carbs;
   const macros = [
-    { label: '탄수화물', value: totals.carbs, color: 'bg-lime' },
-    { label: '단백질', value: totals.protein, color: 'bg-forest' },
+    { label: '탄수화물', value: totals.carbs, color: 'bg-honey' },
+    { label: '단백질', value: totals.protein, color: 'bg-caramel' },
     { label: '지방', value: totals.fat, color: 'bg-peach' },
   ];
 
@@ -252,7 +253,7 @@ const ReceiptHistory = ({ items, isLoading, onOpen }) => (
       <ul className="max-h-[276px] space-y-1 overflow-y-auto overscroll-contain pr-1">
         {items.map((item) => (
           <li key={item.ocr_id}>
-            <button type="button" onClick={() => onOpen(item)} aria-label={`${item.store_name || '마트'} 영수증 상세 보기`} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left outline-none transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-forest/30">
+            <button type="button" onClick={() => onOpen(item)} aria-label={`${item.store_name || '마트'} 영수증 상세 보기`} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left outline-none transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-caramel/30">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-peach-soft text-terra"><ReceiptText size={18} /></span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-ink" title={item.store_name}>{item.store_name || '마트'} 영수증</p>
@@ -287,10 +288,10 @@ const PopularList = ({ posts, isLoading }) => (
         {posts.map((post, index) => (
           <li key={post.post_id}>
             <Link to={`/community/${post.post_id}`} className="group flex items-center gap-4 py-3">
-              <span className={`w-5 text-center text-lg font-bold ${index < 3 ? 'text-forest' : 'text-muted/50'}`}>{index + 1}</span>
+              <span className={`w-5 text-center text-lg font-bold ${index < 3 ? 'text-caramel' : 'text-muted/50'}`}>{index + 1}</span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-ink group-hover:text-forest">{post.title}</p>
-                <p className="text-xs text-muted">{post.category_name} · {post.author_name}</p>
+                <p className="truncate font-medium text-ink group-hover:text-caramel">{post.title}</p>
+                <p className="flex items-center gap-1.5 text-xs text-muted"><span className="truncate">{post.category_name} · {post.author_name}</span><LevelBadge level={post.author_level} /></p>
               </div>
               <span className="shrink-0 text-xs text-muted">좋아요 {post.like_count}</span>
             </Link>
