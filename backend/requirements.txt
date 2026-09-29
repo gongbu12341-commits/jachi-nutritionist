@@ -19,5 +19,5 @@ opencv-python-headless
 rapidocr
 onnxruntime
 
-# 영수증 분석 AI (ANTHROPIC_API_KEY가 있으면 EasyOCR 대신 사용)
+# 영수증 분석 AI (ANTHROPIC_API_KEY가 있으면 로컬 OCR 대신 사용)
 anthropic

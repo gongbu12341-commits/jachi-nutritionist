@@ -112,6 +112,72 @@ def test_merges_wrapped_name_with_numeric_continuation_line():
     ]
 
 
+def test_joins_price_split_at_thousands_comma():
+    boxes = [
+        *_line(10, "상품명", "수량", "단가", "금액"),
+        *_line(40, "3", "국산 생새우 300g", "1", "8,900", "8,", "900"),
+        *_line(70, "합계", "8,900"),
+    ]
+
+    assert parse_boxes(boxes) == [
+        {"name": "국산 생새우 300g", "qty": 1, "unit_price": 8900, "total": 8900}
+    ]
+
+
+def test_strips_quantity_and_fixes_unit_typos_in_name():
+    boxes = [
+        *_line(10, "상품명", "수량", "단가", "금액"),
+        *_line(40, "1", "한돈 삼겹살 60Og", "1", "12,900", "12,900"),
+        *_line(70, "2", "서울우유 IL", ";", "2,980", "2,980"),
+        *_line(100, "합계", "15,880"),
+    ]
+
+    assert parse_boxes(boxes) == [
+        {"name": "한돈 삼겹살 600g", "qty": 1, "unit_price": 12900, "total": 12900},
+        {"name": "서울우유 1L", "qty": 1, "unit_price": 2980, "total": 2980},
+    ]
+
+
+def _curved_row(y, *texts):
+    """오른쪽으로 갈수록 위로 휘는 영수증 행. 금액 열이 다음 행 쪽으로 밀린다."""
+    boxes = []
+    x = 10
+    for text in texts:
+        width = max(len(text) * 10, 40)
+        # 오른쪽 금액 열일수록 기울기가 커진다(종이 휨).
+        slope = -0.02 if x < 200 else -0.08
+        left_y = y - 0.02 * x if x < 200 else y - 0.02 * 200 - 0.08 * (x - 200)
+        right_y = left_y + slope * width
+        boxes.append(
+            {
+                "text": text,
+                "x": x,
+                "right": x + width,
+                "y": (left_y + right_y) / 2,
+                "left_y": left_y,
+                "right_y": right_y,
+                "height": 20,
+                "score": 0.99,
+            }
+        )
+        x += width + 30
+    return boxes
+
+
+def test_follows_curved_rows_instead_of_mixing_neighbors():
+    boxes = [
+        *_curved_row(10, "상품명", "수량", "단가", "금액"),
+        *_curved_row(40, "양파 1kg", "1", "3,480", "3,480"),
+        *_curved_row(70, "생새우 300g", "1", "8,900", "8,900"),
+        *_curved_row(100, "합계", "12,380"),
+    ]
+
+    assert parse_boxes(boxes) == [
+        {"name": "양파 1kg", "qty": 1, "unit_price": 3480, "total": 3480},
+        {"name": "생새우 300g", "qty": 1, "unit_price": 8900, "total": 8900},
+    ]
+
+
 def test_extracts_store_and_branch_name_from_receipt_header():
     boxes = [
         *_line(10, "emart"),

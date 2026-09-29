@@ -10,6 +10,13 @@ from itertools import pairwise
 
 NUMBER_RE = re.compile(r"^[*₩￦]?[\dOo]+(?:[,.][\dOo]+)*(?:원)?[*]?$", re.IGNORECASE)
 TOKEN_RE = re.compile(r"\S+")
+# 천 단위 쉼표에서 쪼개진 금액 조각: '8,' + '900' 또는 '8' + ',900'
+SPLIT_HEAD_RE = re.compile(r"^[*₩￦]?[\dOo]{1,3}[,.]$")
+SPLIT_TAIL_RE = re.compile(r"^[\dOo]{3}(?:[,.][\dOo]{3})*(?:원)?[*]?$")
+SPLIT_LEAD_RE = re.compile(r"^[*₩￦]?[\dOo]{1,3}$")
+SPLIT_REST_RE = re.compile(r"^[,.][\dOo]{3}(?:[,.][\dOo]{3})*(?:원)?[*]?$")
+# 용량 표기 속 숫자 오인식: 'Ikg' → '1kg', '60Og' → '600g', '5OOml' → '500ml'
+UNIT_TYPO_RE = re.compile(r"(?<![A-Za-z])([\dIlOo]+)(kg|KG|Kg|mg|ml|mL|ML|g|G|l|L)(?![A-Za-z])")
 HEADER_KEYWORDS = ("상품명", "품명", "품목", "내역", "단가", "수량", "금액")
 TOTAL_KEYWORDS = (
     "과세물품가액",
@@ -21,6 +28,8 @@ TOTAL_KEYWORDS = (
     "총액",
     "총계",
     "받은금액",
+    "총품목",
+    "총수량",
     "신용카드",
     "현금",
 )
@@ -129,19 +138,29 @@ def run_ocr(image_path: str, min_confidence: float = 0.2) -> list[dict]:
         text = text.strip()
         if not text or score < min_confidence:
             continue
-        xs = [point[0] for point in box]
-        ys = [point[1] for point in box]
-        boxes.append(
-            {
-                "text": text,
-                "x": min(xs),
-                "right": max(xs),
-                "y": (min(ys) + max(ys)) / 2,
-                "height": max(ys) - min(ys),
-                "score": float(score),
-            }
-        )
+        boxes.append(box_from_quad(box, text, score))
     return boxes
+
+
+def box_from_quad(quad, text: str, score: float) -> dict:
+    """OCR 사각형(좌상·우상·우하·좌하)을 파서용 좌표로 바꾼다.
+
+    휘거나 기울어진 영수증에서도 같은 행을 이어 붙일 수 있도록
+    상자 왼쪽·오른쪽 변의 세로 중심(left_y/right_y)을 함께 기록한다.
+    """
+    points = [(float(point[0]), float(point[1])) for point in quad]
+    xs = [x for x, _ in points]
+    ys = [y for _, y in points]
+    return {
+        "text": text,
+        "x": min(xs),
+        "right": max(xs),
+        "y": (min(ys) + max(ys)) / 2,
+        "left_y": (points[0][1] + points[3][1]) / 2,
+        "right_y": (points[1][1] + points[2][1]) / 2,
+        "height": max(ys) - min(ys),
+        "score": float(score),
+    }
 
 
 def clean_number(text: str) -> int:
@@ -151,26 +170,101 @@ def clean_number(text: str) -> int:
     return abs(int(normalized))
 
 
+def _box_slope(box: dict) -> float | None:
+    """충분히 긴 상자에서만 글자 줄의 기울기(dy/dx)를 읽는다. 짧은 숫자 상자는 믿지 않는다."""
+    width = float(box["right"]) - float(box["x"])
+    if "left_y" not in box or width < max(float(box.get("height", 0)), 1.0) * 1.5:
+        return None
+    # 완전히 수평인 사각형은 기울기를 모르는 엔진(EasyOCR 등)의 축 정렬 상자다.
+    if box["left_y"] == box["right_y"]:
+        return None
+    return (float(box["right_y"]) - float(box["left_y"])) / width
+
+
+def _neighbor_slope(boxes: list[dict], median_height: float) -> float:
+    """상자 자체에 기울기가 없을 때, 오른쪽 이웃과의 높이 차로 영수증 기울기를 추정한다.
+
+    같은 행의 이웃은 위아래 행보다 높이 차가 작으므로, 상자마다 가장 가까운 높이의
+    오른쪽 이웃을 골라 그 기울기들의 중앙값을 쓴다.
+    """
+    slopes = []
+    for box in boxes:
+        center = (float(box["x"]) + float(box["right"])) / 2
+        best = None
+        for other in boxes:
+            if other is box or float(other["x"]) < float(box["right"]) - median_height:
+                continue
+            dy = float(other["y"]) - float(box["y"])
+            if abs(dy) < median_height and (best is None or abs(dy) < abs(best[0])):
+                best = (dy, (float(other["x"]) + float(other["right"])) / 2 - center)
+        if best is not None and best[1] > 0:
+            slopes.append(best[0] / best[1])
+    return statistics.median(slopes) if slopes else 0.0
+
+
 def _group_lines(boxes: list[dict]) -> list[list[dict]]:
-    """세로 중심점이 가까운 OCR 조각을 같은 영수증 행으로 묶는다."""
+    """왼쪽에서 오른쪽으로 글자 줄의 기울기를 따라가며 OCR 조각을 같은 행으로 묶는다.
+
+    사진 속 영수증은 기울거나 종이가 휘어 있어 오른쪽 금액 열이 몇 픽셀씩 위아래로
+    밀린다. 세로 중심값만 비교하면 이웃 행과 섞이므로, 행의 마지막 상자에서
+    기울기를 연장한 예상 위치와 새 상자의 왼쪽 변 높이를 비교한다.
+    """
     if not boxes:
         return []
 
-    heights = [max(float(box.get("height", 0)), 1.0) for box in boxes]
-    tolerance = max(6.0, statistics.median(heights) * 0.7)
+    median_height = statistics.median(max(float(box.get("height", 0)), 1.0) for box in boxes)
+    tolerance = max(6.0, median_height * 0.5)
+    slopes = [slope for slope in map(_box_slope, boxes) if slope is not None]
+    if len(slopes) >= 3:
+        global_slope = statistics.median(slopes)
+    else:
+        global_slope = _neighbor_slope(boxes, median_height)
+
+    def edge_y(box, side):
+        if _box_slope(box) is not None:
+            return float(box[f"{side}_y"])
+        half_width = (float(box["right"]) - float(box["x"])) / 2
+        return float(box["y"]) + global_slope * (half_width if side == "right" else -half_width)
+
+    def left_y(box):
+        return edge_y(box, "left")
+
+    def right_y(box):
+        return edge_y(box, "right")
+
+    def line_slope(line):
+        for box in reversed(line):
+            slope = _box_slope(box)
+            if slope is not None:
+                return slope
+        return global_slope
+
     lines: list[list[dict]] = []
-
-    for box in sorted(boxes, key=lambda item: (item["y"], item["x"])):
-        if not lines:
+    for box in sorted(boxes, key=lambda item: (item["x"], item["y"])):
+        best = None
+        for line in lines:
+            last = line[-1]
+            # 앞 상자와 가로로 크게 겹치면 위아래의 다른 행이다.
+            if float(box["x"]) < float(last["right"]) - median_height:
+                continue
+            gap = float(box["x"]) - float(last["right"])
+            predicted = right_y(last) + line_slope(line) * gap
+            distance = abs(left_y(box) - predicted)
+            if distance <= tolerance and (best is None or distance < best[0]):
+                best = (distance, line)
+        if best is None:
             lines.append([box])
-            continue
-        anchor = statistics.mean(item["y"] for item in lines[-1])
-        if abs(box["y"] - anchor) <= tolerance:
-            lines[-1].append(box)
         else:
-            lines.append([box])
+            best[1].append(box)
 
-    return [sorted(line, key=lambda item: item["x"]) for line in lines]
+    def line_order(line):
+        # 기울기만큼 보정한 세로 위치로 위에서 아래 순서를 정한다.
+        return statistics.mean(
+            float(box["y"]) - global_slope * (float(box["x"]) + float(box["right"])) / 2
+            for box in line
+        )
+
+    return [sorted(line, key=lambda item: item["x"]) for line in sorted(lines, key=line_order)]
 
 
 def _tokens(line: list[dict]) -> list[dict]:
@@ -190,7 +284,33 @@ def _tokens(line: list[dict]) -> list[dict]:
                     "score": float(box.get("score", 1.0)),
                 }
             )
-    return sorted(tokens, key=lambda token: token["x"])
+    return _merge_split_numbers(sorted(tokens, key=lambda token: token["x"]))
+
+
+def _merge_split_numbers(tokens: list[dict]) -> list[dict]:
+    """쉼표 앞뒤로 쪼개진 금액 조각('8,' + '900', '8' + ',900')을 하나로 붙인다.
+
+    OCR이 천 단위 쉼표에서 상자를 나누면 뒷조각(900)만 금액으로 잡혀
+    8,900원이 900원으로 저장된다. 구분 기호가 이음매에 있을 때만 합쳐서
+    수량 '1' 옆의 단가 '900' 같은 별개의 숫자는 그대로 둔다.
+    """
+    merged: list[dict] = []
+    for token in tokens:
+        previous = merged[-1] if merged else None
+        if previous is not None and (
+            (SPLIT_HEAD_RE.fullmatch(previous["text"]) and SPLIT_TAIL_RE.fullmatch(token["text"]))
+            or (
+                SPLIT_LEAD_RE.fullmatch(previous["text"]) and SPLIT_REST_RE.fullmatch(token["text"])
+            )
+        ):
+            merged[-1] = {
+                **previous,
+                "text": previous["text"] + token["text"],
+                "score": min(previous["score"], token["score"]),
+            }
+            continue
+        merged.append(token)
+    return merged
 
 
 def _line_text(line: list[dict]) -> str:
@@ -252,6 +372,14 @@ def _find_table_bounds(lines: list[list[dict]]) -> tuple[int, int, bool]:
     return start, end, header_found
 
 
+def _fix_unit_typo(match: re.Match) -> str:
+    """용량 숫자 자리에 섞인 I/l/O를 1/0으로 되돌린다. 숫자가 안 되면 원문 유지."""
+    amount = match.group(1).translate(str.maketrans("IlOo", "1100"))
+    if not amount.isdigit() or amount.startswith("0"):
+        return match.group(0)
+    return amount + match.group(2)
+
+
 def _parse_product_line(line: list[dict]) -> dict | None:
     tokens = _tokens(line)
     if not tokens:
@@ -309,7 +437,19 @@ def _parse_product_line(line: list[dict]) -> dict | None:
             name_tokens = name_tokens[1:]
             has_row_number = True
 
+    # ';' 같은 잡티 조각은 버리고, '상품명 | 수량 | 단가 | 금액' 배치에서
+    # 상품명 끝에 붙은 수량 숫자(삼겹살 600g 1)를 떼어 낸다.
+    name_tokens = [token for token in name_tokens if re.search(r"\w", token["text"])]
+    if len(name_tokens) >= 2 and NUMBER_RE.fullmatch(name_tokens[-1]["text"]):
+        try:
+            trailing_number = clean_number(name_tokens[-1]["text"])
+        except ValueError:
+            trailing_number = None
+        if trailing_number == quantity:
+            name_tokens = name_tokens[:-1]
+
     name = " ".join(token["text"] for token in name_tokens).strip(" -:|")
+    name = UNIT_TYPO_RE.sub(_fix_unit_typo, name)
     name = re.sub(r"\s+([)])", r"\1", name)
     name = re.sub(r"([(])\s+", r"\1", name)
     name = re.sub(r"\s+", " ", name)
@@ -465,4 +605,3 @@ def parse_receipt_details(image_path: str) -> dict:
                 os.remove(path)
             except OSError:
                 pass
-

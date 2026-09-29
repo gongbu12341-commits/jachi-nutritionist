@@ -5,8 +5,8 @@
 #                       → OCR_record 1건 생성 → { ocr_id, items } 반환
 #
 #   분석 엔진: ANTHROPIC_API_KEY가 있으면 Claude(app/receipt_ai.py),
-#             없으면 EasyOCR(app/ocr.py)를 쓴다.
-#   EasyOCR은 무거운 의존성이라 미설치 환경에서도 나머지 API가 뜨도록
+#             없으면 RapidOCR(app/ocr_rapid.py)를 쓴다.
+#   로컬 OCR은 무거운 의존성이라 미설치 환경에서도 나머지 API가 뜨도록
 #   이 파일 import 시점이 아니라 "요청이 들어올 때" 지연 import 한다.
 # =========================================================
 import json
@@ -225,14 +225,17 @@ def _analyze_with_claude(contents: bytes, media_type: str | None) -> dict:
         raise HTTPException(422, f"영수증 분석 실패: {e}") from e
 
 
-def _analyze_with_easyocr(contents: bytes, filename: str | None) -> dict:
-    """ANTHROPIC_API_KEY가 없는 개발 환경용 로컬 OCR. 느리고 정확도가 낮다."""
+def _analyze_with_local_ocr(contents: bytes, filename: str | None) -> dict:
+    """ANTHROPIC_API_KEY가 없는 개발 환경용 로컬 OCR(RapidOCR). Claude보다 정확도가 낮다."""
     try:
-        from .. import ocr as receipt_ocr  # app/ocr.py (영수증 파서 엔진)
+        from .. import ocr_rapid as receipt_ocr  # app/ocr_rapid.py (영수증 파서 엔진)
     except Exception as e:
         raise HTTPException(
             status_code=503,
-            detail=f"OCR 엔진을 불러올 수 없습니다. easyocr/opencv 설치가 필요합니다. ({e})",
+            detail=(
+                "OCR 엔진을 불러올 수 없습니다. "
+                f"rapidocr/onnxruntime/opencv 설치가 필요합니다. ({e})"
+            ),
         ) from e
 
     suffix = os.path.splitext(filename or "")[1] or ".jpg"
@@ -277,7 +280,7 @@ def analyze_receipt(
     if receipt_ai.is_enabled():
         receipt = _analyze_with_claude(contents, file.content_type)
     else:
-        receipt = _analyze_with_easyocr(contents, file.filename)
+        receipt = _analyze_with_local_ocr(contents, file.filename)
     parsed = receipt["items"]
     store_name = receipt["store_name"]
 

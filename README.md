@@ -6,7 +6,7 @@
 |------|------|
 | 프론트엔드 | React 19, Vite, Tailwind CSS |
 | 백엔드 | FastAPI, SQLAlchemy, MySQL 8 |
-| 영수증 분석 | Claude 이미지 인식 (API 키가 없으면 EasyOCR로 동작) |
+| 영수증 분석 | Claude 이미지 인식 (API 키가 없으면 로컬 OCR(RapidOCR)로 동작) |
 
 ---
 
@@ -22,7 +22,8 @@ jachi-nutritionist/
 │   │   │   ├── inventory.py         # 식재료함 조회·저장·수정·삭제
 │   │   │   └── ocr.py               # 영수증 분석, 분석 내역
 │   │   ├── receipt_ai.py            # Claude로 영수증 읽기 (기본 분석 엔진)
-│   │   ├── ocr.py                   # EasyOCR 영수증 파서 (API 키 없을 때 예비용)
+│   │   ├── ocr.py                   # 영수증 표 파서 (+ EasyOCR 엔진)
+│   │   ├── ocr_rapid.py             # RapidOCR 영수증 분석 (API 키 없을 때 예비용)
 │   │   ├── food_categories.py       # 재료 이름 → 채소·육류 등 대분류
 │   │   ├── database.py              # DB 연결 (.env 사용)
 │   │   ├── security.py / deps.py    # 비밀번호 해시, JWT 인증
@@ -103,7 +104,7 @@ copy backend\.env.example backend\.env
 |------|------|
 | `DB_PASSWORD` | 내 MySQL root 비밀번호 |
 | `SECRET_KEY` | 아무 긴 문자열 (로그인 토큰 서명용) |
-| `ANTHROPIC_API_KEY` | 영수증 분석용 Claude API 키 ([Anthropic Console](https://console.anthropic.com)에서 발급). 비워 두면 EasyOCR로 동작 (느리고 부정확) |
+| `ANTHROPIC_API_KEY` | 영수증 분석용 Claude API 키 ([Anthropic Console](https://console.anthropic.com)에서 발급). 비워 두면 로컬 OCR(RapidOCR)로 동작 (Claude보다 부정확) |
 | `ALLOWED_ORIGINS` | 프론트 주소. 기본값 그대로 두면 됩니다 |
 
 > `.env`는 Git에 올라가지 않습니다. API 키를 코드나 커밋에 절대 넣지 마세요.
@@ -232,7 +233,7 @@ mysql -u root -p -e "DROP DATABASE jachi_nutritionist;"
 ## 영수증 분석 방식
 
 - **Claude (기본)** — `ANTHROPIC_API_KEY`가 설정되어 있으면 영수증 사진을 Claude에 보내 재료명·수량·단가·금액·분류를 받아옵니다. 흐린 글자도 문맥으로 보정하고(`껏잎` → `깻잎`), 용량·가격 표기는 이름에서 뺍니다. 사용할 모델은 `.env`의 `ANTHROPIC_MODEL`로 바꿀 수 있습니다.
-- **EasyOCR (예비)** — 키가 없으면 로컬 OCR로 동작합니다. 인터넷·비용이 필요 없지만 느리고 이름 인식이 부정확합니다.
+- **RapidOCR (예비)** — 키가 없으면 로컬 OCR로 동작합니다. 인터넷·비용이 필요 없지만 흐리거나 구겨진 영수증은 잘못 읽을 수 있습니다. 처음 분석할 때 한국어 인식 모델(수 MB)을 자동으로 내려받습니다.
 
 어느 방식이든 저장 전에 결과 화면에서 품목을 확인하세요. 잘못 들어간 식재료는 식재료함에서 카드를 눌러 수정할 수 있습니다.
 
@@ -246,6 +247,6 @@ mysql -u root -p -e "DROP DATABASE jachi_nutritionist;"
 | `'<' 연산자는 나중에 사용하도록 예약되어 있습니다` | `mysql ... < 파일` 명령을 `cmd /c "..."`로 감싸기 |
 | 백엔드 시작 시 `[경고] DB 초기화(create_all) 실패` | MySQL 실행 여부, `.env`의 `DB_PASSWORD` 확인 |
 | 프론트에서 요청이 전부 실패 (CORS) | 프론트 주소가 `.env`의 `ALLOWED_ORIGINS`에 있는지 확인 |
-| 영수증 분석이 몇 분씩 걸림 | `ANTHROPIC_API_KEY`가 비어 있어 EasyOCR로 동작 중. 키 설정 후 백엔드 재시작 |
+| 영수증 분석이 몇 분씩 걸림 | `ANTHROPIC_API_KEY`가 비어 있어 로컬 OCR로 동작 중. 키 설정 후 백엔드 재시작 |
 | 영수증 분석 시 "API 키가 올바르지 않습니다" | `.env`의 키 확인 후 백엔드 재시작 |
 | 서버 재시작 후 로그인이 풀림 | `.env`에 `SECRET_KEY` 설정 |

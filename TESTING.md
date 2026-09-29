@@ -6,7 +6,7 @@
 
 - 프론트엔드: React 19, Vite, Tailwind CSS
 - 백엔드: FastAPI, SQLAlchemy, MySQL
-- 영수증 분석: Claude 이미지 인식 (API 키가 없으면 EasyOCR로 동작)
+- 영수증 분석: Claude 이미지 인식 (API 키가 없으면 로컬 OCR(RapidOCR)로 동작)
 
 ---
 
@@ -79,7 +79,7 @@ copy backend\.env.example backend\.env
 |------|----|
 | `DB_PASSWORD` | 1단계에서 입력한 MySQL root 비밀번호 |
 | `SECRET_KEY` | 아무 긴 문자열. 없으면 서버를 재시작할 때마다 로그인이 풀립니다 |
-| `ANTHROPIC_API_KEY` | 영수증 분석용 Claude API 키. 비워 두면 EasyOCR로 동작합니다 (느리고 부정확) |
+| `ANTHROPIC_API_KEY` | 영수증 분석용 Claude API 키. 비워 두면 로컬 OCR(RapidOCR)로 동작합니다 (Claude보다 부정확) |
 | `ALLOWED_ORIGINS` | 그대로 두면 로컬 기본값(`localhost:5173`)으로 동작합니다 |
 
 ---
@@ -228,6 +228,6 @@ cd ..
 | 재시작마다 로그인 풀림 | `SECRET_KEY` 미설정 | `backend/.env` 에 `SECRET_KEY=...` 추가 |
 | `[경고] DB 초기화(create_all) 실패` | MySQL 미실행 / 비번 불일치 | MySQL 실행 확인, `.env` 의 `DB_PASSWORD` 확인 |
 | 식품 사전 적재 실패 | `.env` 미설정 | 2단계 `.env` 설정 후 다시 실행 |
-| 영수증 분석이 몇 분씩 걸림 | API 키가 없어 EasyOCR로 동작 | `.env` 에 `ANTHROPIC_API_KEY` 설정 후 백엔드 재시작 |
+| 영수증 분석이 몇 분씩 걸림 | API 키가 없어 로컬 OCR로 동작 | `.env` 에 `ANTHROPIC_API_KEY` 설정 후 백엔드 재시작 |
 | "API 키가 올바르지 않습니다" | 잘못된 키 | 키 확인 후 백엔드 재시작 |
 | 프론트 요청이 모두 실패 (CORS) | 프론트 주소가 허용 목록에 없음 | `.env` 의 `ALLOWED_ORIGINS` 에 주소 추가 |
