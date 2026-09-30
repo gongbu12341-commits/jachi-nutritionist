@@ -481,3 +481,34 @@ export async function deleteOcrHistory(ocrId) {
   if (!response.ok) throw new Error(getErrorMessage(data || {}, '분석 내역 삭제에 실패했습니다.'));
   return data;
 }
+
+// ---------------------------------------------------------
+// 💬 챗봇 API (로그인 필요)
+//    메시지: { message_id, role: 'user' | 'assistant', content, created_at }
+// ---------------------------------------------------------
+
+// GET /api/chat/history → { messages } (오래된 순, 최근 100개)
+export async function getChatHistory() {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+  return requestBoard('/api/chat/history', { headers });
+}
+
+// POST /api/chat → { messages: [내 질문, 챗봇 답변] }
+//    답변을 받은 경우에만 서버에 저장된다.
+export async function sendChatMessage(message) {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+  return requestBoard('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ message }),
+  });
+}
+
+// DELETE /api/chat/history → { deleted }
+export async function clearChatHistory() {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+  return requestBoard('/api/chat/history', { method: 'DELETE', headers });
+}

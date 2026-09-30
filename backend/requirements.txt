@@ -21,3 +21,6 @@ onnxruntime
 
 # 영수증 분석 AI (ANTHROPIC_API_KEY가 있으면 로컬 OCR 대신 사용)
 anthropic
+
+# 챗봇 AI (GEMINI_API_KEY가 있을 때만 사용)
+google-genai

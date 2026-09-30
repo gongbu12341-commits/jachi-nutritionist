@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from .database import Base, engine, get_conn, get_db
 from .levels import exp_sql, level_of
-from .routers import auth, inventory, levels, ocr
+from .routers import auth, chat, inventory, levels, ocr
 from .security import get_current_user
 
 # ORM 모델(User) 테이블을 보완한다. 전체 스키마는 db SQL로 먼저 생성해야 한다.
@@ -45,6 +45,7 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(inventory.router, prefix="/api")
 app.include_router(ocr.router, prefix="/api")
 app.include_router(levels.router, prefix="/api")
+app.include_router(chat.router, prefix="/api")
 
 
 # 상태 확인 엔드포인트

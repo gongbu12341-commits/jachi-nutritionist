@@ -197,5 +197,20 @@ CREATE TABLE User_attendance (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 
+
+-- 챗봇 대화 기록 (role: 'user' 질문 / 'assistant' 답변)
+CREATE TABLE Chat_message (
+    message_id     INT           NOT NULL AUTO_INCREMENT,
+    user_id        INT           NOT NULL,
+    role           VARCHAR(10)   NOT NULL,
+    content        TEXT          NOT NULL,
+    created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (message_id),
+    INDEX idx_chat_user (user_id),
+    CONSTRAINT fk_chat_user
+        FOREIGN KEY (user_id) REFERENCES User (user_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- (카테고리 3종)
 INSERT INTO Category (name) VALUES ('비건식'), ('다이어트'), ('맛'), ('가성비'), ('자유게시판');

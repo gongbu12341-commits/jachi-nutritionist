@@ -13,6 +13,7 @@ import MyPage from './pages/MyPage';
 import Inventory from './pages/Inventory';
 import PostEditor from './pages/PostEditor';
 import LevelToast from './components/LevelToast';
+import ChatWidget from './components/ChatWidget';
 import { checkAttendance, getCurrentUser, logout } from './api/api';
 
 function App() {
@@ -84,6 +85,8 @@ function App() {
             </main>
             <Footer />
             <LevelToast toast={levelToast} onClose={closeLevelToast} />
+            {/* 💬 챗봇: 모든 화면 오른쪽 아래. 계정이 바뀌면 대화 상태를 새로 시작한다. */}
+            <ChatWidget key={user?.user_id ?? 'guest'} user={user} />
           </div>
         } />
       </Routes>

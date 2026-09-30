@@ -2,7 +2,7 @@
 # User 테이블 모양을 파이썬 클래스로 만든 것
 # =========================================================
 
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.sql import func
 
 from .database import Base
@@ -27,4 +27,18 @@ class UserAttendance(Base):
 
     user_id = Column(Integer, ForeignKey("User.user_id", ondelete="CASCADE"), primary_key=True)
     attend_date = Column(Date, primary_key=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class ChatMessage(Base):
+    """챗봇 대화 기록. 질문(user)과 답변(assistant)을 한 행씩 쌓는다. (서버 시작 시 자동 생성)"""
+
+    __tablename__ = "Chat_message"
+
+    message_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(
+        Integer, ForeignKey("User.user_id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role = Column(String(10), nullable=False)  # 'user' 또는 'assistant'
+    content = Column(Text, nullable=False)
     created_at = Column(DateTime, server_default=func.now())
