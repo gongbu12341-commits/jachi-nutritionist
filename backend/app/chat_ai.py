@@ -2,17 +2,13 @@
 
 도구 호출 없이 한 번의 요청으로 답한다. 필요한 사용자 정보(식재료함, 레벨)는
 매 요청마다 시스템 안내문 뒤쪽에 붙여 보낸다.
-GEMINI_API_KEY(또는 GOOGLE_API_KEY)가 설정된 경우에만 사용한다. 영수증 분석(receipt_ai.py)은
-따로 Claude를 쓴다.
+GEMINI_API_KEY(또는 GOOGLE_API_KEY)가 설정된 경우에만 사용한다. (연결 설정은 gemini.py)
 """
 
 from __future__ import annotations
 
-import os
-from functools import lru_cache
+from . import gemini
 
-# Gemini API 무료 등급에서 쓸 수 있는 가볍고 빠른 모델. 다른 모델은 GEMINI_MODEL로 바꾼다.
-MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 HISTORY_LIMIT = 20  # Gemini에게 함께 보내는 최근 대화 수(질문+답변 합산)
 INVENTORY_LIMIT = 80  # 식재료함이 아주 길면 최근 항목만 보낸다.
 
@@ -49,19 +45,6 @@ SYSTEM_PROMPT = """당신은 자취생을 위한 식단·영양 관리 웹 서�
   목록이 필요하면 줄마다 '- ' 또는 '1.'로 시작하세요.
 - 보통 3~8줄 안으로 답하고, 레시피는 재료와 순서를 간단히 적으세요.
 - 서비스와 관계없는 요청에는 짧게 답한 뒤 식단·요리 이야기로 자연스럽게 돌아오세요."""
-
-
-@lru_cache(maxsize=1)
-def _client():
-    from google import genai
-    from google.genai import types
-
-    # API 키는 환경 변수(GOOGLE_API_KEY 우선, 없으면 GEMINI_API_KEY)에서 읽는다.
-    return genai.Client(http_options=types.HttpOptions(timeout=60_000))
-
-
-def is_enabled() -> bool:
-    return bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
 
 
 def _item_line(item: dict) -> str:
@@ -117,8 +100,8 @@ def reply(history: list[dict], question: str, user_context: str) -> str:
         )
         for m in build_messages(history, question)
     ]
-    response = _client().models.generate_content(
-        model=MODEL,
+    response = gemini.client().models.generate_content(
+        model=gemini.MODEL,
         contents=contents,
         config=types.GenerateContentConfig(
             system_instruction=f"{SYSTEM_PROMPT}\n\n{user_context}",

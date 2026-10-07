@@ -1,5 +1,7 @@
+
 """OCR 모델과 무관하게 영수증 표 해석 규칙을 검증한다."""
 
+import pytest
 from app.ocr import correct_food_name, extract_store_name, parse_boxes
 from app.routers.ocr import _food_search_terms
 
@@ -70,7 +72,7 @@ def test_supports_multiple_columns_merged_into_one_ocr_box():
 
 def test_builds_dictionary_terms_from_commercial_product_names():
     assert _food_search_terms("계란(특란) 30구")[0] == "달걀"
-    assert _food_search_terms("하림 닭가슴살 (블랙페퍼)")[0] == "닭가슴살"
+    assert _food_search_terms("하림 닭가슴살 (블랙페퍼)")[0] == "닭고기, 가슴"
     assert _food_search_terms("현미밥 2 kg")[0] == "현미"
     assert _food_search_terms("프로틴 음료 250 ml (6입)")[0] == "단백질 음료"
 
@@ -240,3 +242,33 @@ def test_unknown_store_uses_generic_name():
     boxes = [*_line(10, "영수증"), *_line(50, "상품명", "단가", "수량", "금액")]
 
     assert extract_store_name(boxes) == "마트"
+
+
+def test_quantity_digit_glued_to_unit_is_removed():
+    from app.ocr import GLUED_QUANTITY_RE
+
+    assert GLUED_QUANTITY_RE.fullmatch("버터 1개1").group(1) == "버터 1개"
+    assert GLUED_QUANTITY_RE.fullmatch("우유1L") is None
+    assert GLUED_QUANTITY_RE.fullmatch("비타500") is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("양파1망", "양파"),
+        ("돼지고기 앞다리살800g", "돼지고기 앞다리살"),
+        ("달걀30구", "달걀"),
+        ("우유1L", "우유"),
+        ("버터 1개1", "버터"),
+        ("현미밥 2 kg", "현미밥"),
+        ("비타500", "비타500"),
+        ("쌀4kg", "쌀"),
+    ],
+)
+def test_food_search_terms_strip_amounts(raw, expected):
+    assert expected in _food_search_terms(raw)
+
+
+def test_short_names_use_exact_aliases_only():
+    assert _food_search_terms("쌀4kg")[0] == "멥쌀, 백미"
+    assert "멥쌀, 백미" not in _food_search_terms("찹쌀 1kg")

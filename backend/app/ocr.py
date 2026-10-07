@@ -26,6 +26,16 @@ MIN_REREAD_CONFIDENCE = 0.6
 SPELL_MIN_SYLLABLES = 3
 # 용량 표기 속 숫자 오인식: 'Ikg' → '1kg', '60Og' → '600g', '5OOml' → '500ml'
 UNIT_TYPO_RE = re.compile(r"(?<![A-Za-z])([\dIlOo]+)(kg|KG|Kg|mg|ml|mL|ML|g|G|l|L)(?![A-Za-z])")
+# 상품명 속 용량·포장 단위: '800g', '1kg', '1L', '1망', '30구', '10개입'
+# 한글에 바로 붙여 쓴 '양파1망'도 잡는다. (routers/ocr.py의 식품 사전 검색어에서도 쓴다)
+AMOUNT_RE = re.compile(
+    r"(?<![\d.])\d+(?:\.\d+)?\s*"
+    r"(?:kg|mg|ml|g|l|개입|봉지|구|입|개|봉|팩|병|망|단|모|캔|통|포기|마리|근|판|박스|줄)"
+    r"(?![A-Za-z])",
+    re.IGNORECASE,
+)
+# 단위 뒤에 수량 칸 숫자가 붙어 읽힌 이름: '버터 1개1' → ('버터 1개', '1')
+GLUED_QUANTITY_RE = re.compile(rf"(.*?(?:{AMOUNT_RE.pattern}))\s*(\d{{1,3}})", re.IGNORECASE)
 HEADER_KEYWORDS = ("상품명", "품명", "품목", "내역", "단가", "수량", "금액")
 TOTAL_KEYWORDS = (
     "과세물품가액",
@@ -467,6 +477,9 @@ def _parse_product_line(line: list[dict]) -> dict | None:
 
     name = " ".join(token["text"] for token in name_tokens).strip(" -:|")
     name = UNIT_TYPO_RE.sub(_fix_unit_typo, name)
+    glued = GLUED_QUANTITY_RE.fullmatch(name)
+    if glued and int(glued.group(2)) == quantity:
+        name = glued.group(1)
     name = correct_food_name(name)
     name = re.sub(r"\s+([)])", r"\1", name)
     name = re.sub(r"([(])\s+", r"\1", name)

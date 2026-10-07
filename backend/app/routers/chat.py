@@ -9,7 +9,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from .. import chat_ai
+from .. import chat_ai, gemini
 from ..database import get_conn
 from ..deps import get_current_user
 from ..levels import exp_sql, level_info
@@ -73,30 +73,10 @@ def _user_context(cur, user_id: int) -> str:
 
 
 def _ask_gemini(history: list[dict], question: str, context: str) -> str:
-    import httpx
-    from google.genai import errors
-
     try:
         return chat_ai.reply(history, question, context)
-    except errors.APIError as e:
-        # 잘못된 API 키는 400(API_KEY_INVALID) 또는 401/403으로 온다.
-        if e.code in (401, 403) or (e.code == 400 and "API_KEY" in str(e)):
-            raise HTTPException(503, "챗봇 AI(Gemini)의 API 키가 올바르지 않습니다.") from e
-        if e.code == 429:
-            raise HTTPException(
-                429, "챗봇 무료 사용량을 넘었어요. 잠시 후(또는 내일) 다시 시도해 주세요."
-            ) from e
-        if e.code == 404:
-            raise HTTPException(
-                503, f"챗봇 AI 모델({chat_ai.MODEL})을 찾을 수 없습니다. GEMINI_MODEL을 확인하세요."
-            ) from e
-        raise HTTPException(
-            502, "챗봇 AI에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
-        ) from e
-    except httpx.HTTPError as e:
-        raise HTTPException(
-            502, "챗봇 AI에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
-        ) from e
+    except gemini.ERRORS as e:
+        raise gemini.http_error(e, "챗봇") from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
 
@@ -123,7 +103,7 @@ def send_message(body: ChatRequest, user_id: int = Depends(get_current_user)):
     question = body.message.strip()
     if not question or len(question) > MAX_QUESTION_LENGTH:
         raise HTTPException(400, f"질문은 1자에서 {MAX_QUESTION_LENGTH}자 사이로 입력해 주세요.")
-    if not chat_ai.is_enabled():
+    if not gemini.is_enabled():
         raise HTTPException(503, "챗봇을 사용하려면 서버에 GEMINI_API_KEY를 설정해야 합니다.")
 
     # AI 답변을 기다리는 동안 DB 연결을 붙잡지 않도록, 읽기와 저장을 나눠서 연결한다.

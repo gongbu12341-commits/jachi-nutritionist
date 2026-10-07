@@ -126,7 +126,7 @@ def gemini_response(text="답변", block_reason=None, candidates=True):
 def fake_client(monkeypatch, response):
     client = MagicMock()
     client.models.generate_content.return_value = response
-    monkeypatch.setattr(chat_ai, "_client", lambda: client)
+    monkeypatch.setattr(chat_ai.gemini, "client", lambda: client)
     return client.models.generate_content
 
 

@@ -181,7 +181,7 @@ hr {
 <td>POST</td>
 <td><code>/api/ocr/analyze</code></td>
 <td>multipart: file (이미지, 10MB 이하)</td>
-<td>재료명·수량·단가·금액·분류(food_category)를 추출하고 식품 사전과 매칭해 영양소를 붙입니다. OCR_record 1건이 생성되며 응답의 ocr_id를 저장 시 함께 보냅니다. ANTHROPIC_API_KEY가 있으면 Claude, 없으면 로컬 OCR(RapidOCR)로 분석합니다.</td>
+<td>재료명·수량·단가·금액·분류(food_category)를 추출하고 식품 사전과 매칭해 영양소를 붙입니다. OCR_record 1건이 생성되며 응답의 ocr_id를 저장 시 함께 보냅니다. GEMINI_API_KEY가 있으면 Gemini, 없으면 로컬 OCR(RapidOCR)로 분석합니다.</td>
 </tr>
 <tr>
 <td>분석 내역 목록</td>

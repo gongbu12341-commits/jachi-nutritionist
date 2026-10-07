@@ -1,22 +1,20 @@
-"""Claude 이미지 인식으로 영수증 품목을 구조화한다.
+"""Gemini 이미지 인식으로 영수증 품목을 구조화한다.
 
 EasyOCR(app/ocr.py)는 글자 좌표만 주기 때문에 '껏잎'처럼 틀린 글자나
 '양파 3,000x1 1.5kg망'처럼 가격이 섞인 이름을 걸러내기 어렵다.
-여기서는 영수증 사진을 Claude에게 보내 정리된 재료명·수량·금액·분류를 JSON으로 받는다.
-ANTHROPIC_API_KEY가 설정된 경우에만 사용한다.
+여기서는 영수증 사진을 Gemini에게 보내 정리된 재료명·수량·금액·분류를 JSON으로 받는다.
+GEMINI_API_KEY가 설정된 경우에만 사용한다. (연결 설정은 gemini.py)
 """
 
 from __future__ import annotations
 
-import base64
 import json
-import os
-from functools import lru_cache
 
-MODEL = os.getenv("ANTHROPIC_MODEL", "claude-opus-5")
+from . import gemini
+
 FOOD_CATEGORIES = ["vegetable", "fruit", "meat", "seafood", "dairy", "grain", "drink", "other"]
-SUPPORTED_MEDIA_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
-# Claude 이미지 입력은 긴 변 1568px 정도면 충분하고, 큰 사진은 전송·처리 시간만 늘린다.
+SUPPORTED_MEDIA_TYPES = {"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"}
+# 영수증 글자를 읽기에는 긴 변 2000px이면 충분하고, 큰 사진은 전송·처리 시간만 늘린다.
 MAX_IMAGE_SIDE = 2000
 MAX_IMAGE_BYTES = 3_500_000
 
@@ -36,12 +34,10 @@ RECEIPT_SCHEMA = {
                     "category": {"type": "string", "enum": FOOD_CATEGORIES},
                 },
                 "required": ["name", "quantity", "unit_price", "total_price", "category"],
-                "additionalProperties": False,
             },
         },
     },
     "required": ["store_name", "items"],
-    "additionalProperties": False,
 }
 
 PROMPT = """한국 마트 영수증 사진입니다. 구매한 상품 목록을 추출해 주세요.
@@ -58,17 +54,6 @@ PROMPT = """한국 마트 영수증 사진입니다. 구매한 상품 목록을 
 - 합계, 과세/면세 물품가액, 부가세, 할인 합계, 포인트, 결제 수단 줄은 상품이 아니므로 제외하세요.
 - store_name: 상호와 지점명. 알 수 없으면 "마트".
 """
-
-
-@lru_cache(maxsize=1)
-def _client():
-    import anthropic
-
-    return anthropic.Anthropic(timeout=90.0)
-
-
-def is_enabled() -> bool:
-    return bool(os.getenv("ANTHROPIC_API_KEY"))
 
 
 def _prepare_image(contents: bytes, media_type: str | None) -> tuple[bytes, str]:
@@ -98,43 +83,28 @@ def parse_receipt_details(contents: bytes, media_type: str | None) -> dict:
 
     items: [{name, qty, unit_price, total, category}, ...]
     """
+    from google.genai import types
+
     image, media_type = _prepare_image(contents, media_type)
-    response = _client().beta.messages.create(
-        model=MODEL,
-        max_tokens=16000,
-        # Claude가 요청을 거절하면 서버에서 대체 모델로 다시 시도한다.
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        # 단순 추출 작업이라 낮은 effort로 응답 속도를 우선한다.
-        output_config={
-            "effort": "low",
-            "format": {"type": "json_schema", "schema": RECEIPT_SCHEMA},
-        },
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": media_type,
-                            "data": base64.standard_b64encode(image).decode("ascii"),
-                        },
-                    },
-                    {"type": "text", "text": PROMPT},
-                ],
-            }
-        ],
+    response = gemini.client().models.generate_content(
+        model=gemini.MODEL,
+        contents=[types.Part.from_bytes(data=image, mime_type=media_type), PROMPT],
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_json_schema=RECEIPT_SCHEMA,
+            max_output_tokens=16000,
+        ),
     )
 
-    if response.stop_reason == "refusal":
+    candidate = response.candidates[0] if response.candidates else None
+    if candidate is None or (response.prompt_feedback and response.prompt_feedback.block_reason):
         raise ValueError("영수증을 분석하지 못했습니다. 다른 사진으로 다시 시도해 주세요.")
-    if response.stop_reason == "max_tokens":
+    if candidate.finish_reason == types.FinishReason.MAX_TOKENS:
         raise ValueError("영수증 품목이 너무 많아 분석이 중간에 끊겼습니다.")
-
-    text = next(block.text for block in response.content if block.type == "text")
-    data = json.loads(text)
+    try:
+        data = json.loads(response.text or "")
+    except json.JSONDecodeError as e:
+        raise ValueError("영수증을 분석하지 못했습니다. 다른 사진으로 다시 시도해 주세요.") from e
 
     items = []
     for item in data["items"]:

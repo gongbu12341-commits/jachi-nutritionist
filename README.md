@@ -1,12 +1,14 @@
 # 자취영양사
 
 영수증 사진을 찍으면 식재료가 자동으로 등록되고, 보유 재료의 영양 정보와 커뮤니티 레시피를 함께 관리하는 웹 앱입니다.
+식재료함을 참고해 레시피를 추천하고 식단 상담을 해 주는 챗봇(쌀알)도 있습니다.
 
 | 영역 | 기술 |
 |------|------|
 | 프론트엔드 | React 19, Vite, Tailwind CSS |
 | 백엔드 | FastAPI, SQLAlchemy, MySQL 8 |
-| 영수증 분석 | Claude 이미지 인식 (API 키가 없으면 로컬 OCR(RapidOCR)로 동작) |
+| 영수증 분석 | Google Gemini 이미지 인식 (API 키가 없으면 로컬 OCR(RapidOCR)로 동작) |
+| 챗봇 | Google Gemini (API 키가 없으면 챗봇만 꺼짐) |
 
 ---
 
@@ -20,8 +22,13 @@ jachi-nutritionist/
 │   │   ├── routers/
 │   │   │   ├── auth.py              # 회원가입·로그인·비밀번호 찾기·회원 정보
 │   │   │   ├── inventory.py         # 식재료함 조회·저장·수정·삭제
-│   │   │   └── ocr.py               # 영수증 분석, 분석 내역
-│   │   ├── receipt_ai.py            # Claude로 영수증 읽기 (기본 분석 엔진)
+│   │   │   ├── ocr.py               # 영수증 분석, 분석 내역
+│   │   │   ├── levels.py            # 회원 레벨·출석 체크
+│   │   │   └── chat.py              # 챗봇 질문·대화 기록
+│   │   ├── gemini.py                # Gemini 연결 설정·오류 처리 (챗봇·영수증 공통)
+│   │   ├── chat_ai.py               # 챗봇 안내문(프롬프트) + Gemini 호출
+│   │   ├── levels.py                # 레벨·경험치 규칙
+│   │   ├── receipt_ai.py            # Gemini로 영수증 읽기 (기본 분석 엔진)
 │   │   ├── ocr.py                   # 영수증 표 파서 (+ EasyOCR 엔진)
 │   │   ├── ocr_rapid.py             # RapidOCR 영수증 분석 (API 키 없을 때 예비용)
 │   │   ├── food_categories.py       # 재료 이름 → 채소·육류 등 대분류
@@ -41,7 +48,7 @@ jachi-nutritionist/
 │       ├── main.jsx / App.jsx       # 시작점, 라우팅
 │       ├── api/api.js               # 백엔드 호출 함수 모음
 │       ├── pages/                   # 화면 단위 (Home, Inventory, CommunityBoard, Login ...)
-│       ├── components/              # 재사용 컴포넌트 (Navbar, UploadCard, OcrResult ...)
+│       ├── components/              # 재사용 컴포넌트 (Navbar, UploadCard, OcrResult, ChatWidget ...)
 │       ├── context/ · hooks/        # 공통 알림창, 로그인 확인
 │       ├── utils/                   # 식재료 분류·아이콘, 레시피 매칭 등
 │       └── index.css                # 색상 토큰, 공통 스타일
@@ -76,10 +83,14 @@ macOS/Linux는 각 단계의 참고 줄을 보세요.
 
 ### 1. 코드 받기
 
+예전에 받아 둔 폴더가 있으면 먼저 지웁니다. (VS Code·터미널에서 그 폴더를 닫은 뒤)
+
 ```powershell
-git clone <저장소 주소>
+git clone https://github.com/gongbu12341-commits/jachi-nutritionist.git
 cd jachi-nutritionist
 ```
+
+> 폴더를 지워도 **MySQL 데이터베이스는 PC에 그대로 남아 있습니다.** 2단계에서 처리합니다.
 
 ### 2. 데이터베이스 만들기
 
@@ -90,7 +101,16 @@ cmd /c "mysql -u root -p --default-character-set=utf8mb4 < db/jachi_nutritionist
 > PowerShell은 `<`를 지원하지 않아서 `cmd /c`로 감쌉니다.
 > macOS/Linux: `mysql -u root -p --default-character-set=utf8mb4 < db/jachi_nutritionist_schema.sql`
 
-`jachi_nutritionist` DB와 테이블 9개가 생성됩니다.
+`jachi_nutritionist` DB와 테이블 11개가 생성됩니다.
+
+**예전에 DB를 만든 적이 있다면** 위 명령에서 `Table 'User' already exists` 오류가 납니다. 둘 중 하나를 고르세요.
+
+- **처음부터 다시 (간단, 추천)** — 저장해 둔 회원·게시글·식재료가 모두 지워집니다.
+  ```powershell
+  mysql -u root -p -e "DROP DATABASE jachi_nutritionist;"
+  cmd /c "mysql -u root -p --default-character-set=utf8mb4 < db/jachi_nutritionist_schema.sql"
+  ```
+- **데이터 유지** — 스키마 파일은 건너뛰고, 아래 [기존 DB 업그레이드](#기존-db-업그레이드)에서 아직 안 한 파일만 실행합니다. 5단계(식품 사전)도 건너뜁니다.
 
 ### 3. 백엔드 환경 변수
 
@@ -104,10 +124,23 @@ copy backend\.env.example backend\.env
 |------|------|
 | `DB_PASSWORD` | 내 MySQL root 비밀번호 |
 | `SECRET_KEY` | 아무 긴 문자열 (로그인 토큰 서명용) |
-| `ANTHROPIC_API_KEY` | 영수증 분석용 Claude API 키 ([Anthropic Console](https://console.anthropic.com)에서 발급). 비워 두면 로컬 OCR(RapidOCR)로 동작 (Claude보다 부정확) |
+| `GEMINI_API_KEY` | 챗봇·영수증 분석용 Gemini API 키 (무료, 발급 방법은 아래). 비워 두면 챗봇은 꺼지고, 영수증은 로컬 OCR(RapidOCR)로 분석합니다 (Gemini보다 느리고 부정확) |
 | `ALLOWED_ORIGINS` | 프론트 주소. 기본값 그대로 두면 됩니다 |
 
 > `.env`는 Git에 올라가지 않습니다. API 키를 코드나 커밋에 절대 넣지 마세요.
+> 키는 **각자 발급**해서 자기 `.env`에만 넣습니다. 카톡·GitHub에 공유하지 마세요.
+
+#### Gemini API 키 받기 (무료)
+
+1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey)에 Google 계정으로 로그인합니다. (카드 등록 불필요)
+2. **API 키 만들기(Create API key)** 를 누릅니다. 프로젝트를 고르라고 하면 기본 프로젝트를 선택합니다.
+3. `AIza`로 시작하는 키를 복사해 `backend/.env`에 넣고 **Ctrl+S로 저장**합니다.
+   ```
+   GEMINI_API_KEY=AIza...복사한키
+   ```
+   `=` 앞뒤에 공백·따옴표를 넣지 않습니다.
+
+> 무료 등급은 분당·하루 요청 수 제한이 있고, 입력 내용이 Google 서비스 개선에 쓰일 수 있습니다.
 
 ### 4. 백엔드 패키지 설치
 
@@ -162,8 +195,20 @@ npm run dev
 | http://localhost:5173 | 웹 앱 |
 | http://127.0.0.1:8000/docs | API 문서 (직접 호출해 볼 수 있음) |
 
-브라우저에서 회원가입 → 로그인 → 영수증 업로드까지 되면 설치 완료입니다.
-기능별 확인 목록은 [TESTING.md](TESTING.md)를 참고하세요.
+> `uvicorn`이 인식되지 않으면 `python -m uvicorn app.main:app --reload`로 실행하세요.
+> `.env`를 고친 뒤에는 `--reload`가 켜져 있어도 **Ctrl+C로 끄고 다시 실행**해야 반영됩니다.
+
+### 8. 동작 확인
+
+브라우저에서 http://localhost:5173 을 열고 순서대로 확인합니다.
+
+1. **회원가입 → 로그인** — 로그인하면 "출석 완료" 알림이 뜹니다.
+2. **영수증 업로드** — 홈에서 영수증 사진을 올리고, 결과를 식재료함에 저장합니다.
+3. **식재료함** — 저장한 재료와 칼로리가 보이는지 확인합니다.
+4. **챗봇** — 오른쪽 아래 말풍선 버튼 → "내 식재료함 재료로 뭐 해 먹을까?"를 누르면 방금 저장한 재료로 답해야 합니다.
+5. **커뮤니티** — 레시피 글 작성, 좋아요·별점·댓글.
+
+모두 되면 설치 완료입니다. 기능별 자세한 확인 목록은 [TESTING.md](TESTING.md)를 참고하세요.
 
 ---
 
@@ -217,6 +262,8 @@ cd ..
 | 5 | `migration_ocr_store.sql` | 분석 내역 매장명 |
 | 6 | `migration_ocr_detail.sql` | 분석 당시 품목 목록 보관 |
 | 7 | `migration_recipe_detail.sql` | 레시피 상세(분량·조리 순서·도구) |
+| 8 | `migration_user_level.sql` | 출석 기록(레벨) — 백엔드 시작 시 자동 생성되므로 보통 생략 |
+| 9 | `migration_chat.sql` | 챗봇 대화 기록 — 백엔드 시작 시 자동 생성되므로 보통 생략 |
 
 ```powershell
 cmd /c "mysql -u root -p --default-character-set=utf8mb4 jachi_nutritionist < db/migration_ocr_detail.sql"
@@ -232,10 +279,64 @@ mysql -u root -p -e "DROP DATABASE jachi_nutritionist;"
 
 ## 영수증 분석 방식
 
-- **Claude (기본)** — `ANTHROPIC_API_KEY`가 설정되어 있으면 영수증 사진을 Claude에 보내 재료명·수량·단가·금액·분류를 받아옵니다. 흐린 글자도 문맥으로 보정하고(`껏잎` → `깻잎`), 용량·가격 표기는 이름에서 뺍니다. 사용할 모델은 `.env`의 `ANTHROPIC_MODEL`로 바꿀 수 있습니다.
-- **RapidOCR (예비)** — 키가 없으면 로컬 OCR로 동작합니다. 인터넷·비용이 필요 없지만 흐리거나 구겨진 영수증은 잘못 읽을 수 있습니다. 처음 분석할 때 한국어 인식 모델(수 MB)을 자동으로 내려받습니다.
+- **Gemini (기본)** — `GEMINI_API_KEY`가 설정되어 있으면 영수증 사진을 Gemini에 보내 재료명·수량·단가·금액·분류를 받아옵니다. 흐린 글자도 문맥으로 보정하고(`껏잎` → `깻잎`), 용량·가격 표기는 이름에서 뺍니다. 챗봇과 같은 키·모델(`GEMINI_MODEL`)을 쓰므로 무료 사용량도 함께 차감됩니다.
+- **RapidOCR (예비)** — 키가 없으면 로컬 OCR로 동작합니다. 인터넷·비용이 필요 없지만 흐리거나 구겨진 영수증은 잘못 읽을 수 있고, 한 장에 20~30초 정도 걸립니다. 처음 분석할 때 한국어 인식 모델(수 MB)을 자동으로 내려받습니다.
+  - 상품명은 영수증에 적힌 그대로(`양파1망`, `달걀30구`) 보여 주고, 식품 사전에서 영양 정보를 찾을 때만 용량·포장 단위를 떼고 검색합니다(`양파1망` → `양파`).
+  - 사전에 같은 재료가 여러 개면 날것(`감자, 대지, 생것`)을 먼저 고릅니다.
+  - 사전 이름과 다르게 부르는 재료는 `backend/app/routers/ocr.py`의 `FOOD_ALIASES`(포함되면 바꿈)와 `EXACT_FOOD_ALIASES`(이름 전체가 같을 때만 바꿈, `쌀` 같은 짧은 이름용)에 추가합니다.
 
 어느 방식이든 저장 전에 결과 화면에서 품목을 확인하세요. 잘못 들어간 식재료는 식재료함에서 카드를 눌러 수정할 수 있습니다.
+
+---
+
+## 챗봇 (쌀알)
+
+### 챗봇 켜기
+
+**처음 설치하는 경우**는 위 [로컬에서 처음 실행하기](#로컬에서-처음-실행하기) 3단계에서 `GEMINI_API_KEY`를 넣으면 됩니다.
+
+**이미 설치해서 쓰던 경우**는 아래 순서대로 합니다.
+
+```powershell
+# 1. 최신 코드 받기
+git pull origin main
+
+# 2. 새 패키지(google-genai) 설치
+.venv\Scripts\activate
+$env:PYTHONUTF8=1
+pip install -r backend/requirements-dev.txt
+```
+
+3. [Gemini API 키 받기](#gemini-api-키-받기-무료)를 따라 키를 발급받습니다.
+4. `backend/.env` 맨 아래에 `GEMINI_API_KEY=AIza...`를 넣고 **Ctrl+S로 저장**합니다. 예전에 넣은 `ANTHROPIC_API_KEY` 줄은 더 이상 쓰지 않으니 지워도 됩니다.
+5. 백엔드 터미널에서 **Ctrl+C로 끄고 다시 실행**합니다. (`--reload`로는 `.env` 변경이 반영되지 않습니다)
+   ```powershell
+   .venv\Scripts\activate
+   cd backend
+   uvicorn app.main:app --reload
+   ```
+6. 사이트에 로그인한 뒤 오른쪽 아래 말풍선 버튼을 눌러 질문해 봅니다. 답이 오면 완료입니다.
+
+대화 기록 테이블(`Chat_message`)은 백엔드가 시작할 때 자동으로 만들어지므로 DB 작업은 필요 없습니다.
+
+### 사용법
+
+- **로그인한 뒤** 모든 화면 오른쪽 아래의 말풍선 버튼을 누르면 채팅창이 열립니다. 로그인하지 않으면 로그인 안내가 나옵니다.
+- 처음에는 예시 질문 3개가 보입니다. 눌러서 바로 물어볼 수 있습니다.
+  - "내 식재료함 재료로 뭐 해 먹을까?" — 식재료함에 있는 재료를 먼저 쓰는 레시피를 추천하고, 부족한 재료를 알려 줍니다.
+  - "자취생 일주일 저녁 식단 짜 줘" — 영양·식단 상담
+  - "레벨은 어떻게 올려?" — 앱 사용 안내
+- **Enter**로 보내고 **Shift+Enter**로 줄을 바꿉니다. **Esc**로 채팅창을 닫습니다.
+- 답변이 오기까지 몇 초 걸립니다. 실패하면 오류 문구가 나오고 질문이 입력창에 돌아오므로 다시 보내면 됩니다.
+- 채팅창 위쪽 **휴지통 버튼**으로 대화 기록을 모두 지울 수 있습니다.
+
+### 동작 방식
+
+- 영양·식단 상담, **식재료함 재료 기반 레시피 추천**, 앱 사용 안내를 합니다. 질문할 때마다 닉네임·레벨·식재료함 목록과 최근 대화 20개를 Gemini에 함께 보냅니다.
+- 대화는 `Chat_message` 테이블에 저장되고, 채팅창의 휴지통 버튼으로 지울 수 있습니다.
+- 모델은 `.env`의 `GEMINI_MODEL`로 바꿀 수 있습니다. (기본 `gemini-3.5-flash-lite`)
+- 챗봇과 영수증 분석은 같은 키를 쓰므로 무료 사용량도 함께 차감됩니다.
+- 앱 기능이나 레벨 경험치 규칙을 바꾸면 `backend/app/chat_ai.py`의 안내문(`SYSTEM_PROMPT`)도 같이 고쳐 주세요. 챗봇이 예전 내용을 안내하게 됩니다.
 
 ---
 
@@ -247,6 +348,11 @@ mysql -u root -p -e "DROP DATABASE jachi_nutritionist;"
 | `'<' 연산자는 나중에 사용하도록 예약되어 있습니다` | `mysql ... < 파일` 명령을 `cmd /c "..."`로 감싸기 |
 | 백엔드 시작 시 `[경고] DB 초기화(create_all) 실패` | MySQL 실행 여부, `.env`의 `DB_PASSWORD` 확인 |
 | 프론트에서 요청이 전부 실패 (CORS) | 프론트 주소가 `.env`의 `ALLOWED_ORIGINS`에 있는지 확인 |
-| 영수증 분석이 몇 분씩 걸림 | `ANTHROPIC_API_KEY`가 비어 있어 로컬 OCR로 동작 중. 키 설정 후 백엔드 재시작 |
-| 영수증 분석 시 "API 키가 올바르지 않습니다" | `.env`의 키 확인 후 백엔드 재시작 |
+| 영수증 분석이 몇 분씩 걸림 | `GEMINI_API_KEY`가 비어 있어 로컬 OCR로 동작 중. 키 설정 후 백엔드 재시작 |
 | 서버 재시작 후 로그인이 풀림 | `.env`에 `SECRET_KEY` 설정 |
+| 스키마 실행 시 `Table 'User' already exists` | 예전 DB가 남아 있음. 2단계의 "예전에 DB를 만든 적이 있다면" 참고 |
+| `'uvicorn' 용어가 ... 인식되지 않습니다` | 가상환경을 켰는지 확인하거나 `python -m uvicorn app.main:app --reload` |
+| 챗봇에 "GEMINI_API_KEY를 설정해야 합니다" | `backend/.env`에 키를 넣고 **저장**했는지 확인 후 백엔드 재시작 |
+| 챗봇·영수증 분석에 "API 키가 올바르지 않습니다" | 키를 복사할 때 빠진 글자가 없는지 확인 후 백엔드 재시작 |
+| 챗봇·영수증 분석에 "무료 사용량을 넘었어요" | Gemini 무료 등급 한도 초과. 잠시(또는 다음 날) 뒤 다시 시도 |
+| `ModuleNotFoundError: No module named 'google'` | 가상환경을 켜고 `pip install -r backend/requirements-dev.txt` 다시 실행 |

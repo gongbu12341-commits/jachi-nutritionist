@@ -4,7 +4,7 @@
 #                       → Food_dictionary와 이름 매칭(영양소 부여)
 #                       → OCR_record 1건 생성 → { ocr_id, items } 반환
 #
-#   분석 엔진: ANTHROPIC_API_KEY가 있으면 Claude(app/receipt_ai.py),
+#   분석 엔진: GEMINI_API_KEY가 있으면 Gemini(app/receipt_ai.py),
 #             없으면 RapidOCR(app/ocr_rapid.py)를 쓴다.
 #   로컬 OCR은 무거운 의존성이라 미설치 환경에서도 나머지 API가 뜨도록
 #   이 파일 import 시점이 아니라 "요청이 들어올 때" 지연 import 한다.
@@ -16,10 +16,11 @@ import tempfile
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
-from .. import receipt_ai
+from .. import gemini, receipt_ai
 from ..database import get_conn
 from ..deps import get_current_user
 from ..food_categories import classify_food_category, normalize_food_category
+from ..ocr import AMOUNT_RE
 from ..schemas import OcrAnalyzeResponse
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
@@ -28,7 +29,7 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 FOOD_ALIASES = {
     "계란": "달걀",
     "달걀": "달걀",
-    "닭가슴살": "닭가슴살",
+    "닭가슴살": "닭고기, 가슴",
     "현미밥": "현미",
     "방울토마토": "방울토마토",
     "그릭요거트": "요구르트, 액상(농후), 플레인",
@@ -42,6 +43,15 @@ FOOD_ALIASES = {
     "새송이": "큰느타리버섯",
     "팽이": "팽이버섯",
     "표고": "표고버섯",
+    "파스타면": "스파게티면",
+    "스파게티면": "스파게티면",
+    "토마토소스": "토마토 소스",
+}
+# 다른 단어 안에도 들어가는 짧은 이름은 용량을 뗀 이름 전체가 같을 때만 바꾼다.
+# ('쌀' → 멥쌀이지만 '찹쌀'·'쌀국수'는 그대로)
+EXACT_FOOD_ALIASES = {
+    "쌀": "멥쌀, 백미",
+    "백미": "멥쌀, 백미",
 }
 
 
@@ -131,15 +141,14 @@ def _food_search_terms(raw_name: str) -> list[str]:
     terms = [target for source, target in FOOD_ALIASES.items() if source in compact]
 
     cleaned = re.sub(r"\([^)]*\)", " ", normalized)
-    cleaned = re.sub(
-        r"\b\d+(?:\.\d+)?\s*(?:kg|g|mg|ml|l|구|입|개|봉|팩|병)\b",
-        " ",
-        cleaned,
-        flags=re.IGNORECASE,
-    )
+    cleaned = AMOUNT_RE.sub(" ", cleaned)
     cleaned = re.sub(r"[^0-9A-Za-z가-힣 ]", " ", cleaned)
+    # 용량을 뗀 뒤 끝에 남은 숫자(수량 칸이 붙어 읽힌 것)도 뗀다.
+    cleaned = re.sub(r"\s+\d+$", "", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     if cleaned:
+        if cleaned in EXACT_FOOD_ALIASES:
+            terms.append(EXACT_FOOD_ALIASES[cleaned])
         terms.append(cleaned)
         words = cleaned.split()
         if len(words) > 1:
@@ -147,7 +156,9 @@ def _food_search_terms(raw_name: str) -> list[str]:
 
     result = []
     for term in terms:
-        if len(term.replace(" ", "")) >= 2 and term not in result:
+        # 한 글자 재료명('쌀', '파', '무')은 한글 한 글자일 때만 검색어로 쓴다.
+        long_enough = len(term.replace(" ", "")) >= 2 or re.fullmatch(r"[가-힣]", term)
+        if long_enough and term not in result:
             result.append(term)
     return result
 
@@ -189,6 +200,8 @@ def _match_food(cur, raw_name: str):
                 WHEN food_name LIKE %s THEN 2
                 ELSE 3
               END ASC,
+              -- 장 본 재료는 대부분 날것이라, 같은 순위면 '생것' 항목을 먼저 고른다.
+              (food_name LIKE '%%생것%%') DESC,
               CHAR_LENGTH(food_name) ASC
             LIMIT 1
             """,
@@ -208,25 +221,17 @@ def _match_food(cur, raw_name: str):
     return None
 
 
-def _analyze_with_claude(contents: bytes, media_type: str | None) -> dict:
-    import anthropic
-
+def _analyze_with_gemini(contents: bytes, media_type: str | None) -> dict:
     try:
         return receipt_ai.parse_receipt_details(contents, media_type)
-    except anthropic.AuthenticationError as e:
-        raise HTTPException(503, "영수증 분석 AI의 API 키가 올바르지 않습니다.") from e
-    except anthropic.RateLimitError as e:
-        raise HTTPException(429, "요청이 많아 잠시 후 다시 시도해 주세요.") from e
-    except (anthropic.APIConnectionError, anthropic.APIStatusError) as e:
-        raise HTTPException(
-            502, "영수증 분석 AI에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.",
-        ) from e
+    except gemini.ERRORS as e:
+        raise gemini.http_error(e, "영수증 분석") from e
     except ValueError as e:
         raise HTTPException(422, f"영수증 분석 실패: {e}") from e
 
 
 def _analyze_with_local_ocr(contents: bytes, filename: str | None) -> dict:
-    """ANTHROPIC_API_KEY가 없는 개발 환경용 로컬 OCR(RapidOCR). Claude보다 정확도가 낮다."""
+    """GEMINI_API_KEY가 없는 개발 환경용 로컬 OCR(RapidOCR). Gemini보다 정확도가 낮다."""
     try:
         from .. import ocr_rapid as receipt_ocr  # app/ocr_rapid.py (영수증 파서 엔진)
     except Exception as e:
@@ -277,8 +282,8 @@ def analyze_receipt(
         raise HTTPException(status_code=413, detail="이미지는 10MB 이하만 업로드할 수 있습니다.")
 
     # 영수증 파싱 → {store_name, items: [{name, qty, unit_price, total, category?}, ...]}
-    if receipt_ai.is_enabled():
-        receipt = _analyze_with_claude(contents, file.content_type)
+    if gemini.is_enabled():
+        receipt = _analyze_with_gemini(contents, file.content_type)
     else:
         receipt = _analyze_with_local_ocr(contents, file.filename)
     parsed = receipt["items"]
