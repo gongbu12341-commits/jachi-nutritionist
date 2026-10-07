@@ -1,0 +1,38 @@
+# Render 백엔드 배포 설정 (Blueprint). 자세한 순서는 DEPLOY.md 참고.
+# sync: false 인 값은 비밀 값이라 여기 적지 않고, Render 화면에서 직접 입력한다.
+services:
+  - type: web
+    name: jachi-nutritionist-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    # 무거운 로컬 OCR(requirements-ocr.txt)은 설치하지 않는다. 영수증은 Gemini로 읽는다.
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: PYTHONUTF8
+        value: "1"
+      # 로그인 토큰 서명 키. Render가 긴 무작위 값을 만들어 준다.
+      - key: SECRET_KEY
+        generateValue: true
+      # 클라우드 MySQL(TiDB Cloud) 접속 정보
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: jachi_nutritionist
+      - key: DB_SSL
+        value: "true"
+      # 프론트엔드(Vercel) 주소. 예: https://jachi-nutritionist.vercel.app
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

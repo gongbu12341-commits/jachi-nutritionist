@@ -5,7 +5,7 @@
 
 | 영역 | 기술 |
 |------|------|
-| 프론트엔드 | React 19, Vite, Tailwind CSS |
+| 프론트엔드 | React 19, Vite, Tailwind CSS, PWA (휴대폰 홈 화면에 앱으로 설치) |
 | 백엔드 | FastAPI, SQLAlchemy, MySQL 8 |
 | 영수증 분석 | Google Gemini 이미지 인식 (API 키가 없으면 로컬 OCR(RapidOCR)로 동작) |
 | 챗봇 | Google Gemini (API 키가 없으면 챗봇만 꺼짐) |
@@ -40,10 +40,15 @@ jachi-nutritionist/
 │   ├── tests/                       # pytest (DB 없이 실행 가능)
 │   ├── docs/api-spec.html           # API 명세 문서
 │   ├── .env.example                 # 환경 변수 견본 → .env로 복사해서 사용
-│   ├── requirements.txt             # 실행용 패키지
-│   └── requirements-dev.txt         # + 테스트·린트 도구
+│   ├── requirements.txt             # 서버 실행용 패키지 (배포에서는 이것만 설치)
+│   ├── requirements-ocr.txt         # 로컬 OCR 엔진 (무거워서 분리, 로컬 개발에서만)
+│   └── requirements-dev.txt         # 위 두 개 + 테스트·린트 도구
 │
 ├── frontend/                        # React 앱
+│   ├── vite.config.js               # 빌드 설정 + PWA(앱 이름·아이콘·캐시)
+│   ├── pwa-assets.config.js         # 로고 → 앱 아이콘 생성 설정 (`npm run icons`)
+│   ├── vercel.json                  # 프론트엔드 배포 설정 (Vercel)
+│   ├── public/                      # 로고(favicon.svg)와 앱 아이콘 PNG
 │   └── src/
 │       ├── main.jsx / App.jsx       # 시작점, 라우팅
 │       ├── api/api.js               # 백엔드 호출 함수 모음
@@ -58,13 +63,17 @@ jachi-nutritionist/
 │   ├── seed_food_dictionary.py        # 식품 사전 데이터 적재
 │   └── migration_*.sql                # 기존 DB 업그레이드용 (신규 설치엔 불필요)
 │
+├── render.yaml                      # 백엔드 배포 설정 (Render)
 ├── README.md                        # 이 문서
+├── DEPLOY.md                        # 무료 서버 배포 + 휴대폰 앱 설치 안내
 └── TESTING.md                       # Windows 실행·기능 검증 체크리스트
 ```
 
 ---
 
 ## 로컬에서 처음 실행하기
+
+> 인터넷에 올려 휴대폰에 앱으로 설치하려면 이 순서로 로컬 실행을 먼저 확인한 뒤 [DEPLOY.md](DEPLOY.md)를 따라 하세요.
 
 아래 명령은 모두 **Windows PowerShell**, **프로젝트 루트**(`jachi-nutritionist/`) 기준입니다.
 macOS/Linux는 각 단계의 참고 줄을 보세요.

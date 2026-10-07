@@ -1,3 +1,4 @@
+# 서버 실행에 필요한 패키지. 배포(Render)에서는 이 파일만 설치한다.
 fastapi
 uvicorn[standard]
 sqlalchemy
@@ -13,11 +14,13 @@ pydantic[email]
 mysql-connector-python
 python-dotenv
 
-# OCR 기능. 로딩에 실패하면 OCR API만 503을 반환한다.
-easyocr
-opencv-python-headless
-rapidocr
-onnxruntime
+# 클라우드 MySQL 보안 연결(SSL)에 쓰는 인증서 묶음
+certifi
 
-# 챗봇·영수증 분석 AI (GEMINI_API_KEY가 있을 때만 사용, 없으면 영수증은 로컬 OCR로 분석)
+# 챗봇·영수증 분석 AI (GEMINI_API_KEY가 있을 때만 사용)
 google-genai
+# 큰 영수증 사진을 Gemini에 보내기 전에 줄이는 데 쓴다.
+opencv-python-headless
+
+# 키 없이 영수증을 읽는 로컬 OCR(EasyOCR·RapidOCR)은 무거워서 requirements-ocr.txt로 분리했다.
+# 서버(배포)에는 설치하지 않고, 로컬 개발(requirements-dev.txt)에서만 함께 설치한다.

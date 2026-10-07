@@ -37,7 +37,7 @@ const Landing = () => {
             가진 재료로 만들 수 있는 자취생 레시피를 추천해 드려요.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link to="/signup" className="btn btn-lg btn-primary">무료로 시작하기 <ArrowRight size={17} /></Link>
+            <Link to="/signup" className="btn btn-lg btn-primary">시작하기 <ArrowRight size={17} /></Link>
             <Link to="/community" className="btn btn-lg btn-secondary">레시피 둘러보기</Link>
           </div>
 
@@ -136,7 +136,8 @@ const HeroVisual = () => (
         <div className="mt-4 grid grid-cols-4 gap-2">
           {[['vegetable', '채소'], ['meat', '육류'], ['dairy', '달걀'], ['grain', '곡류']].map(([key, label]) => (
             <div key={key} className="flex flex-col items-center gap-1 rounded-2xl bg-paper py-2.5">
-              <FoodIcon category={key} size={22} />
+              {/* 이름을 함께 넘겨야 '달걀' 칸이 유제품 대표 아이콘(🥛) 대신 🥚로 보인다. */}
+              <FoodIcon names={[label]} category={key} size={22} />
               <span className="text-[10px] font-medium text-ink">{label}</span>
             </div>
           ))}

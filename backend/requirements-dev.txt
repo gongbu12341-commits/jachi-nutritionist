@@ -1,3 +1,5 @@
+# 로컬 개발용: 서버 패키지 + 로컬 OCR + 테스트·린트 도구
 -r requirements.txt
+-r requirements-ocr.txt
 pytest
 ruff
