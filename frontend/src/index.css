@@ -43,6 +43,11 @@
   --color-tile-grain: #F1E2C8;
   --color-tile-drink: #FCE7C7;
 
+  /* 영양소 그래프 (탄수화물·단백질·지방). 색각 이상에서도 구분되도록 검증한 값 */
+  --color-chart-carbs: #C98A0E;
+  --color-chart-protein: #A4541A;
+  --color-chart-fat: #2E7CC0;
+
   /* 로고·레벨 캐릭터의 원 배경 (Logo.jsx, LevelAvatar.jsx) */
   --color-logo-bg: #FFF1C2;
   --color-level-1: #FFF8E3;
@@ -89,6 +94,9 @@
     --color-tile-dairy: #2A2D25;
     --color-tile-grain: #2B2C25;
     --color-tile-drink: #1F2F27;
+    --color-chart-carbs: #B48B1C;
+    --color-chart-protein: #E0697F;
+    --color-chart-fat: #4A92D8;
     /* 노란 쌀알이 돋보이도록 초록 원 배경. 레벨이 오를수록 진해진다. */
     --color-logo-bg: #2E5A40;
     --color-level-1: #24382C;

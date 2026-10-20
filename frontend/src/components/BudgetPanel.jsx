@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronRight, CircleCheck, Lightbulb, Loader2, Pencil, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Lightbulb, Loader2, Pencil, TriangleAlert } from 'lucide-react';
 
 import { setMonthlyBudget } from '../api/api';
 import { useNotice } from '../context/NoticeContext';
@@ -16,44 +15,24 @@ const TONE = {
   info: { Icon: Lightbulb, className: 'text-muted' },
 };
 
-const MACROS = [
-  { key: 'carbs', label: '탄수화물', color: 'bg-honey' },
-  { key: 'protein', label: '단백질', color: 'bg-caramel' },
-  { key: 'fat', label: '지방', color: 'bg-peach' },
-];
-
 const won = (value) => `${Math.round(value).toLocaleString()}원`;
 
-// 홈 화면 오른쪽 카드: 한 달 식비 예산 관리 + 영양 균형 + 상황별 조언
-const MonthlySummary = ({ summary, isLoading, onChanged }) => {
+// 내 리포트: 한 달 식비 예산 카드. 예산이 없거나 '예산 수정'을 누르면 입력 폼을 보여 준다.
+export const BudgetPanel = ({ summary, onChanged }) => {
   const [isEditing, setIsEditing] = useState(false);
-  const month = summary ? Number(summary.month.split('-')[1]) : new Date().getMonth() + 1;
 
   return (
-    <div className="card flex flex-col p-6 md:p-7">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold">{month}월 식비 · 영양</h2>
-        <Link to="/inventory" className="text-sm font-medium text-muted hover:text-ink">식재료함 <ChevronRight size={14} className="inline" /></Link>
-      </div>
-
-      {isLoading || !summary ? (
-        <div className="flex flex-1 items-center justify-center py-12 text-muted"><Loader2 className="animate-spin" /></div>
+    <div className="card p-6 md:p-7">
+      <h2 className="text-lg font-bold">한 달 식비 예산</h2>
+      {isEditing || !summary.budget ? (
+        <BudgetForm
+          initial={summary.budget}
+          spent={summary.spent}
+          onCancel={summary.budget ? () => setIsEditing(false) : null}
+          onSaved={() => { setIsEditing(false); onChanged(); }}
+        />
       ) : (
-        <>
-          {isEditing || !summary.budget ? (
-            <BudgetForm
-              initial={summary.budget}
-              spent={summary.spent}
-              onCancel={summary.budget ? () => setIsEditing(false) : null}
-              onSaved={() => { setIsEditing(false); onChanged(); }}
-            />
-          ) : (
-            <BudgetStatus summary={summary} onEdit={() => setIsEditing(true)} />
-          )}
-          <MacroBar ratio={summary.macro_ratio} />
-          <AdviceList advice={summary.advice.filter((a) => summary.budget || a.kind !== 'budget')} />
-          <FoodChips foods={summary.recommended_foods} />
-        </>
+        <BudgetStatus summary={summary} onEdit={() => setIsEditing(true)} />
       )}
     </div>
   );
@@ -141,32 +120,8 @@ const BudgetForm = ({ initial, spent, onCancel, onSaved }) => {
   );
 };
 
-const MacroBar = ({ ratio }) => (
-  <div className="mt-5">
-    <p className="text-[13px] font-semibold text-muted">영양소 비율 <span className="font-normal">(에너지 기준)</span></p>
-    {ratio ? (
-      <>
-        <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-cream-deep">
-          {MACROS.map((m) => <span key={m.key} className={m.color} style={{ width: `${ratio[m.key]}%` }} />)}
-        </div>
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {MACROS.map((m) => (
-            <li key={m.key} className="flex items-center gap-1.5">
-              <span className={`h-2.5 w-2.5 rounded-full ${m.color}`} />
-              <span className="text-muted">{m.label}</span>
-              <b className="font-semibold text-ink">{ratio[m.key]}%</b>
-            </li>
-          ))}
-        </ul>
-      </>
-    ) : (
-      <p className="mt-2 text-sm text-muted">영수증을 등록하면 영양소가 분석됩니다.</p>
-    )}
-  </div>
-);
-
-const AdviceList = ({ advice }) => (
-  <ul className="mt-5 space-y-2.5 border-t border-line pt-4">
+export const AdviceList = ({ advice }) => (
+  <ul className="space-y-3">
     {advice.map((item) => {
       const { Icon, className } = TONE[item.tone] ?? TONE.info;
       return (
@@ -182,8 +137,8 @@ const AdviceList = ({ advice }) => (
   </ul>
 );
 
-const FoodChips = ({ foods }) => (
-  <div className="mt-4">
+export const FoodChips = ({ foods }) => (
+  <div>
     <p className="text-[13px] font-semibold text-muted">이런 재료 어때요?</p>
     <ul className="mt-2 flex flex-wrap gap-1.5">
       {foods.map((food) => (
@@ -202,5 +157,3 @@ const Stat = ({ label, value, danger = false }) => (
     <dd className={`mt-1 truncate text-[15px] font-bold ${danger ? 'text-danger' : 'text-ink'}`}>{value}</dd>
   </div>
 );
-
-export default MonthlySummary;

@@ -27,7 +27,7 @@ const Navbar = ({ userName, userLevel, onLogout }) => {
 
   const links = [
     { to: '/', label: '홈', end: true },
-    ...(userName ? [{ to: '/inventory', label: '식재료함' }] : []),
+    ...(userName ? [{ to: '/inventory', label: '식재료함' }, { to: '/report', label: '내 리포트' }] : []),
     { to: '/community', label: '커뮤니티' },
   ];
 

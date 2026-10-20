@@ -5,7 +5,7 @@ import { ArrowRight, ChevronRight, Loader2, ReceiptText } from 'lucide-react';
 import { addInventoryItems, getBudgetSummary, getInventoryList, getOcrHistory, getPosts } from '../api/api';
 import Landing from '../components/Landing';
 import RecipeCard from '../components/RecipeCard';
-import MonthlySummary from '../components/MonthlySummary';
+import PantryOverview from '../components/PantryOverview';
 import { CardGridSkeleton } from '../components/PopularPosts';
 import UploadCard from '../components/UploadCard';
 import ReceiptDetail from '../components/ReceiptDetail';
@@ -130,7 +130,7 @@ const Dashboard = ({ user }) => {
         <UploadCard onSaveIngredients={handleSaveIngredients} onAnalyzed={loadReceiptHistory}>
           <ReceiptHistory items={receiptHistory} onOpen={setSelectedReceipt} isLoading={isHistoryLoading} />
         </UploadCard>
-        <MonthlySummary summary={summary} isLoading={isLoading} onChanged={loadSummary} />
+        <PantryOverview summary={summary} isLoading={isLoading} />
       </section>
 
       {isLoading ? (

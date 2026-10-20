@@ -6,6 +6,8 @@
 # 지출은 Food_expense에 쌓는다. 식재료함(Inventory)에 재료를 넣을 때 함께 기록하고,
 # 재료를 먹어서 지워도 이번 달 지출은 그대로 남는다.
 # =========================================================
+from collections import Counter
+
 from fastapi import APIRouter, Depends
 
 from ..budget import NUTRIENT_KEYS, build_report, month_range, now_kst
@@ -57,7 +59,7 @@ def _backfill_expenses(cur, user_id: int) -> None:
     "/summary",
     description=(
         "이번 달 식비 예산·지출·남은 예산·하루 권장 식비, 식재료함의 영양 비율, "
-        "예산·영양·가성비 조언과 추천 식재료를 반환합니다."
+        "예산·영양·가성비 조언과 추천 식재료, 날짜별·분류별 지출, 분류별 보유 개수를 반환합니다."
     ),
 )
 def get_summary(user_id: int = Depends(get_current_user)):
@@ -82,6 +84,15 @@ def get_summary(user_id: int = Depends(get_current_user)):
         )
         category_spent = {r["food_category"]: int(r["spent"]) for r in cur.fetchall()}
 
+        cur.execute(
+            """SELECT DAY(spent_at) AS day, COALESCE(SUM(amount), 0) AS spent
+               FROM Food_expense
+               WHERE user_id = %s AND spent_at >= %s AND spent_at < %s
+               GROUP BY DAY(spent_at)""",
+            (user_id, start, end),
+        )
+        day_spent = {int(r["day"]): int(r["spent"]) for r in cur.fetchall()}
+
         # 영양은 지금 식재료함에 있는 재료 기준 (식품 사전의 100g당 값 합계)
         cur.execute(
             """SELECT i.food_category, f.calories, f.carbs, f.protein, f.fat
@@ -104,7 +115,14 @@ def get_summary(user_id: int = Depends(get_current_user)):
         categories={it["food_category"] for it in items},
         category_spent=category_spent,
     )
-    return {**report, "item_count": len(items)}
+    return {
+        **report,
+        "item_count": len(items),
+        "category_counts": dict(Counter(it["food_category"] for it in items)),
+        "category_spent": category_spent,
+        # 1일부터 말일까지 하루 지출 (index 0 = 1일)
+        "daily_spent": [day_spent.get(day, 0) for day in range(1, report["days_in_month"] + 1)],
+    }
 
 
 @router.put("", description="한 달 식비 예산(원)을 정합니다. 0 또는 null이면 예산을 해제합니다.")

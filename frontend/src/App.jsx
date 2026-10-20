@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 
 import Navbar from './components/Navbar';
@@ -14,6 +14,9 @@ import Inventory from './pages/Inventory';
 import PostEditor from './pages/PostEditor';
 import LevelToast from './components/LevelToast';
 import ChatWidget from './components/ChatWidget';
+
+// 그래프 라이브러리(recharts)가 무거워서 리포트 화면에 들어갈 때만 불러온다.
+const Report = lazy(() => import('./pages/Report'));
 import { checkAttendance, getCurrentUser, logout } from './api/api';
 
 function App() {
@@ -70,6 +73,7 @@ function App() {
                 <Route path="/" element={<Home user={user} />} />
                 <Route path="/community" element={<CommunityBoard />} />
                 <Route path="/inventory" element={user ? <Inventory /> : <Navigate to="/login" replace state={{ from: '/inventory' }} />} />
+                <Route path="/report" element={user ? <Suspense fallback={null}><Report /></Suspense> : <Navigate to="/login" replace state={{ from: '/report' }} />} />
                 {/* ✍️ 글쓰기 / 내 글 수정: 로그인 필수 */}
                 <Route path="/community/new" element={user ? <PostEditor key="new" /> : <Navigate to="/login" replace state={{ from: '/community/new' }} />} />
                 <Route path="/community/:id/edit" element={user ? <PostEditor /> : <Navigate to="/login" replace />} />
