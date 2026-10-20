@@ -38,35 +38,51 @@ export const BudgetPanel = ({ summary, onChanged }) => {
   );
 };
 
+// 추정치 없이 기록과 날짜로만 보여 준다. 막대 위 세로선은 '오늘까지 지난 기간'.
 const BudgetStatus = ({ summary, onEdit }) => {
-  const { budget, spent, remaining, daily_allowance: daily, projected, status } = summary;
-  const elapsed = summary.days_in_month - summary.days_left + 1; // 오늘까지 지난 날 수
+  const { budget, spent, remaining, daily_allowance: daily, status } = summary;
   const percent = Math.min(spent / budget, 1) * 100;
+  const largest = summary.largest_expense;
 
   return (
     <div className="mt-5">
       <div className="flex items-end justify-between gap-3">
         <p className="text-sm text-muted">
-          이번 달 <b className="text-2xl font-bold text-ink">{won(spent)}</b>
-          <span className="ml-1">/ {won(budget)}</span>
+          이번 달 쓴 돈 <b className="text-2xl font-bold text-ink">{won(spent)}</b>
+          <span className="ml-1">/ {won(budget)} ({summary.spent_percent}%)</span>
         </p>
         <button type="button" onClick={onEdit} className="btn btn-ghost -mr-2 px-3 py-1.5 text-xs"><Pencil size={13} /> 예산 수정</button>
       </div>
-      <div className="mt-2 h-3 overflow-hidden rounded-full bg-cream-deep" role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100} aria-label="예산 사용률">
-        <span className={`block h-full rounded-full ${BAR_COLOR[status]}`} style={{ width: `${percent}%` }} />
+      <div className="relative mt-2">
+        <div className="h-3 overflow-hidden rounded-full bg-cream-deep" role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100} aria-label="예산 사용률">
+          <span className={`block h-full rounded-full ${BAR_COLOR[status]}`} style={{ width: `${percent}%` }} />
+        </div>
+        <span className="absolute -top-1 h-5 w-0.5 rounded-full bg-ink/60" style={{ left: `${summary.elapsed_percent}%` }} aria-hidden="true" />
+        {/* 글자가 카드 밖으로 나가지 않도록 위치를 12~88% 안으로 제한한다. */}
+        <span className="absolute top-full mt-1.5 -translate-x-1/2 whitespace-nowrap text-[11px] text-muted" style={{ left: `${Math.min(Math.max(summary.elapsed_percent, 12), 88)}%` }}>
+          오늘 · 한 달의 {summary.elapsed_percent}%
+        </span>
       </div>
-      <dl className="mt-4 grid grid-cols-3 gap-3">
+      <dl className="mt-8 grid grid-cols-3 gap-3">
         <Stat label={remaining < 0 ? '초과 금액' : '남은 예산'} value={won(Math.abs(remaining))} danger={remaining < 0} />
-        <Stat label="하루 권장 식비" value={won(daily)} />
-        <Stat label="이번 달 예상 지출" value={won(projected)} danger={projected > budget} />
+        <Stat label="남은 기간" value={`${summary.days_left}일`} />
+        <Stat label="하루 사용 가능" value={won(daily)} />
       </dl>
-      <p className="mt-4 text-xs leading-relaxed text-muted">
-        지금까지 하루 평균 <b className="font-semibold text-ink">{won(spent / elapsed)}</b>씩 썼어요.
-        이 속도라면 이번 달 총 <b className="font-semibold text-ink">{won(projected)}</b>을 쓰게 돼요.
-        남은 {summary.days_left}일은 하루 {won(daily)} 안에서 쓰면 예산을 지킬 수 있어요.
-      </p>
+      <ul className="mt-4 space-y-1.5 text-xs text-muted">
+        <li>· 한 달의 <b className="font-semibold text-ink">{summary.elapsed_percent}%</b>가 지났고 예산은 <b className="font-semibold text-ink">{summary.spent_percent}%</b>를 썼어요.</li>
+        <li>· 이번 달 장 본 날 <b className="font-semibold text-ink">{summary.shopping_days}일</b> · 구매 <b className="font-semibold text-ink">{summary.purchase_count}건</b></li>
+        {largest && (
+          <li>· 가장 큰 지출: {formatDate(largest.date)} {largest.name || '이름 없는 상품'} <b className="font-semibold text-ink">{won(largest.amount)}</b></li>
+        )}
+      </ul>
+      <p className="mt-3 text-[11px] text-muted">식재료함에 저장한 금액 기준이에요. (재료를 지워도 지출 기록은 남아요)</p>
     </div>
   );
+};
+
+const formatDate = (iso) => {
+  const [, month, day] = iso.split('-').map(Number);
+  return `${month}월 ${day}일`;
 };
 
 const BudgetForm = ({ initial, spent, onCancel, onSaved }) => {
@@ -96,7 +112,7 @@ const BudgetForm = ({ initial, spent, onCancel, onSaved }) => {
     <form onSubmit={save} className="mt-5 rounded-2xl bg-cream/70 p-4">
       <label htmlFor="monthly-budget" className="field-label">한 달 식비 예산</label>
       <p className="-mt-1 mb-3 text-xs text-muted">
-        예산을 정하면 남은 금액과 하루 권장 식비를 계산해 드려요. 이번 달 지금까지 {won(spent)} 썼어요.
+        예산을 정하면 남은 금액과 하루에 쓸 수 있는 금액을 계산해 드려요. 이번 달 지금까지 {won(spent)} 썼어요.
       </p>
       <div className="flex gap-2">
         <input

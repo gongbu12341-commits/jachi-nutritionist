@@ -93,6 +93,23 @@ def get_summary(user_id: int = Depends(get_current_user)):
         )
         day_spent = {int(r["day"]): int(r["spent"]) for r in cur.fetchall()}
 
+        # 이번 달 실제 기록 요약: 가장 큰 지출 1건과 구매 건수
+        cur.execute(
+            """SELECT item_name, amount, spent_at
+               FROM Food_expense
+               WHERE user_id = %s AND spent_at >= %s AND spent_at < %s
+               ORDER BY amount DESC, spent_at DESC
+               LIMIT 1""",
+            (user_id, start, end),
+        )
+        largest = cur.fetchone()
+        cur.execute(
+            """SELECT COUNT(*) AS n FROM Food_expense
+               WHERE user_id = %s AND spent_at >= %s AND spent_at < %s AND amount > 0""",
+            (user_id, start, end),
+        )
+        purchase_count = int(cur.fetchone()["n"])
+
         # 영양은 지금 식재료함에 있는 재료 기준 (식품 사전의 100g당 값 합계)
         cur.execute(
             """SELECT i.food_category, f.calories, f.carbs, f.protein, f.fat
@@ -120,6 +137,17 @@ def get_summary(user_id: int = Depends(get_current_user)):
         "item_count": len(items),
         "category_counts": dict(Counter(it["food_category"] for it in items)),
         "category_spent": category_spent,
+        "purchase_count": purchase_count,
+        "shopping_days": sum(1 for amount in day_spent.values() if amount > 0),
+        "largest_expense": (
+            {
+                "name": largest["item_name"],
+                "amount": int(largest["amount"]),
+                "date": largest["spent_at"].date().isoformat(),
+            }
+            if largest and largest["amount"] > 0
+            else None
+        ),
         # 1일부터 말일까지 하루 지출 (index 0 = 1일)
         "daily_spent": [day_spent.get(day, 0) for day in range(1, report["days_in_month"] + 1)],
     }

@@ -227,7 +227,7 @@ export async function checkAttendance() {
 
 // ---------------------------------------------------------
 // 💰 한 달 식비 예산 · 영양 조언 API
-//    응답: { month, budget, spent, remaining, days_left, daily_allowance, projected,
+//    응답: { month, budget, spent, remaining, days_left, elapsed_percent, spent_percent, daily_allowance,
 //           status: 'none'|'good'|'warn'|'over', nutrients, macro_ratio,
 //           advice: [{ kind, tone, title, message }], recommended_foods, item_count }
 // ---------------------------------------------------------

@@ -29,13 +29,14 @@ def test_on_track_budget_gives_daily_allowance():
     assert status["remaining"] == 220000
     assert status["days_left"] == 22
     assert status["daily_allowance"] == 10000
+    assert (status["elapsed_percent"], status["spent_percent"]) == (32, 27)
 
 
-def test_fast_spending_warns_with_projection():
-    # 10일 만에 15만 원 → 한 달이면 46.5만 원 예상
+def test_spending_ahead_of_elapsed_days_warns():
+    # 31일 중 10일(32%)이 지났는데 예산의 50%를 씀
     status = budget_status(300000, 150000, OCT_10)
     assert status["status"] == "warn"
-    assert status["projected"] == 465000
+    assert "projected" not in status
 
 
 def test_over_budget_has_no_negative_allowance():

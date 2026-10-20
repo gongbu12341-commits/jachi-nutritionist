@@ -48,11 +48,13 @@ def month_range(today: date) -> tuple[datetime, datetime]:
 
 
 def budget_status(budget: int | None, spent: int, today: date) -> dict:
-    """예산 대비 이번 달 지출 현황. 예산이 없으면 지출만 채운다."""
+    """예산 대비 이번 달 지출 현황. 추정 없이 기록과 날짜로만 계산한다.
+
+    상태는 '한 달 중 지난 기간 비율'과 '예산 중 쓴 비율'을 비교해 정한다.
+      over: 예산을 넘김 / warn: 지난 기간보다 예산을 더 많이 씀 / good: 그 반대
+    """
     days_in_month = calendar.monthrange(today.year, today.month)[1]
     days_left = days_in_month - today.day + 1  # 오늘 포함
-    # 지금까지의 하루 평균으로 월말 지출을 예상한다.
-    projected = round(spent / today.day * days_in_month)
 
     result = {
         "month": f"{today.year}-{today.month:02d}",
@@ -61,8 +63,9 @@ def budget_status(budget: int | None, spent: int, today: date) -> dict:
         "remaining": None,
         "days_in_month": days_in_month,
         "days_left": days_left,
+        "elapsed_percent": round(today.day / days_in_month * 100),  # 오늘까지 지난 기간
+        "spent_percent": None,
         "daily_allowance": None,
-        "projected": projected,
         "status": "none",
     }
     if not budget:
@@ -70,10 +73,11 @@ def budget_status(budget: int | None, spent: int, today: date) -> dict:
 
     remaining = budget - spent
     result["remaining"] = remaining
+    result["spent_percent"] = round(spent / budget * 100)
     result["daily_allowance"] = max(remaining, 0) // days_left
     if remaining < 0:
         result["status"] = "over"
-    elif projected > budget * 1.05:
+    elif spent / budget > today.day / days_in_month:
         result["status"] = "warn"
     else:
         result["status"] = "good"
@@ -113,21 +117,24 @@ def budget_advice(status: dict) -> dict:
             "title": f"이번 달 예산을 {_won(spent - budget)} 넘었어요",
             "message": "남은 기간은 장보기를 줄이고 식재료함에 있는 재료로 먼저 만들어 드세요.",
         }
+    period = (
+        f"한 달의 {status['elapsed_percent']}%가 지났고 예산은 {status['spent_percent']}%를 썼어요."
+    )
+    allowance = (
+        f"남은 {status['days_left']}일은 하루 {_won(status['daily_allowance'])}까지 쓸 수 있어요."
+    )
     if status["status"] == "warn":
-        over = status["projected"] - budget
         return {
             "kind": "budget",
             "tone": "warn",
-            "title": f"이 속도면 월말에 {_won(over)} 초과해요",
-            "message": f"남은 {status['days_left']}일 동안 하루 {_won(status['daily_allowance'])} "
-            "안에서 쓰면 예산을 지킬 수 있어요.",
+            "title": "지난 기간보다 예산을 빨리 쓰고 있어요",
+            "message": f"{period} {allowance}",
         }
     return {
         "kind": "budget",
         "tone": "good",
         "title": "예산 안에서 잘 쓰고 있어요",
-        "message": f"남은 {status['days_left']}일 동안 하루 {_won(status['daily_allowance'])}씩 "
-        "쓸 수 있어요.",
+        "message": f"{period} {allowance}",
     }
 
 

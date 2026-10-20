@@ -8,7 +8,7 @@ import RecipeCard from './RecipeCard';
 const PRESETS = [3000, 5000, 10000, 20000];
 const SHOW_COUNT = 4;
 
-// 하루 권장 식비를 두 끼로 나눈 값을 1,000원 단위로 맞춘 '내 한 끼 예산'
+// 하루 사용 가능 금액을 두 끼로 나눈 값을 1,000원 단위로 맞춘 '내 한 끼 예산'
 const mealBudgetFrom = (dailyAllowance) => {
   if (!dailyAllowance) return null;
   return Math.min(Math.max(Math.round(dailyAllowance / 2 / 1000) * 1000, 1000), 100000);
