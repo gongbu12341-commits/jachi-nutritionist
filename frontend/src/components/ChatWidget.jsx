@@ -105,6 +105,9 @@ const ChatWidget = ({ user }) => {
 
   const isEmpty = loaded && messages.length === 0 && !pending;
 
+  // 글쓰기·수정 화면에서는 아래쪽 '등록하기' 버튼을 가리므로 챗봇 버튼을 숨긴다.
+  if (location.pathname === '/community/new' || location.pathname.endsWith('/edit')) return null;
+
   return (
     <>
       {open && (
@@ -223,7 +226,7 @@ const ChatWidget = ({ user }) => {
         onClick={() => setOpen((current) => !current)}
         aria-label={open ? '챗봇 닫기' : '챗봇 열기'}
         aria-expanded={open}
-        className="fixed bottom-5 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-espresso text-white shadow-lift transition-transform hover:scale-105 sm:right-6"
+        className="fixed bottom-4 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-espresso text-white shadow-lift transition-transform hover:scale-105 sm:bottom-5 sm:right-6 sm:h-14 sm:w-14"
         style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         {open ? <X size={22} /> : <MessageCircle size={24} />}

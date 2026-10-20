@@ -135,6 +135,17 @@
   }
 }
 
+/* 아이폰 사파리는 글자가 16px보다 작은 입력창을 누르면 화면을 확대한다.
+   폰 화면에서는 입력창 글자를 16px로 맞춰 확대를 막는다. (제목처럼 큰 글자 입력창은 제외)
+   레이어 밖에 두어 각 입력창의 text-sm 같은 크기 지정보다 우선한다. */
+@media (max-width: 639px) {
+  input:not([type='file'], [type='range'], [type='checkbox'], [class*='text-2xl'], [class*='text-3xl']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
 /* 화면 전체에서 반복되는 모양 (카드·버튼·입력창) */
 @layer components {
   .card {

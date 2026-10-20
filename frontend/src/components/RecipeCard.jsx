@@ -16,7 +16,7 @@ const RecipeCard = ({ post, match = null, rank = null, compact = false }) => {
       onClick={() => window.scrollTo(0, 0)}
       className="group card flex flex-col overflow-hidden p-0 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-caramel/20 outline-none"
     >
-      <div className={`relative ${compact ? 'aspect-[16/10]' : 'aspect-[4/3]'} overflow-hidden bg-cream-deep`}>
+      <div className={`relative ${compact ? 'aspect-[16/10]' : 'aspect-[16/9] sm:aspect-[4/3]'} overflow-hidden bg-cream-deep`}>
         <PostThumb post={post} isFree={isFree} />
         <span className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-sm ${getPostCategoryStyle(post.category_name)}`}>
           {post.category_name}

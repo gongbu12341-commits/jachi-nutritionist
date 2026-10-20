@@ -79,7 +79,7 @@ const UploadCard = ({ onSaveIngredients, onAnalyzed, children }) => {
           </span>
           <h2 className="mt-5 text-xl font-bold md:text-2xl">영수증으로 식재료 등록</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            마트 영수증 사진을 올리면 품목·가격·영양 정보를 읽어<br className="hidden sm:block" />
+            마트 영수증 사진을 올리면 품목·가격·영양 정보를 읽어{' '}<br className="hidden sm:block" />
             식재료함에 정리해 드려요.
           </p>
         </div>

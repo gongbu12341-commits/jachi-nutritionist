@@ -164,7 +164,7 @@ const Inventory = () => {
         <div>
           <p className="text-xs font-semibold tracking-[0.18em] text-caramel">MY PANTRY</p>
           <h1 className="mt-2 text-3xl font-bold sm:text-4xl">나의 식재료함</h1>
-          <p className="mt-2 text-sm text-muted">카드를 누르거나 마우스를 올리면 상세 정보를 볼 수 있어요.</p>
+          <p className="mt-2 text-sm text-muted">카드를 누르면 상세 정보를 보고 고칠 수 있어요.</p>
         </div>
         <div className="flex gap-3">
           <Summary label="보유 식재료" value={items.length} unit="종" />
@@ -172,9 +172,10 @@ const Inventory = () => {
         </div>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-        {/* 왼쪽: 분류 필터 (모바일에서는 가로 스크롤 칩) */}
-        <aside className="lg:sticky lg:top-28 lg:self-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_1fr]">
+        {/* 왼쪽: 분류 필터 (모바일에서는 가로 스크롤 칩)
+            min-w-0이 없으면 칩 줄 전체 너비만큼 화면이 넓어져 폰에서 옆으로 밀린다. */}
+        <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
           <nav aria-label="식재료 분류" className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide lg:flex-col lg:gap-0.5 lg:rounded-3xl lg:border lg:border-line lg:bg-paper lg:p-2 lg:shadow-soft">
             {FOOD_CATEGORIES.map((item) => {
               const count = item.key === 'all' ? items.length : categoryCounts[item.key] ?? 0;

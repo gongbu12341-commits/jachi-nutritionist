@@ -63,7 +63,7 @@ const BudgetStatus = ({ summary, onEdit }) => {
           오늘 · 한 달의 {summary.elapsed_percent}%
         </span>
       </div>
-      <dl className="mt-8 grid grid-cols-3 gap-3">
+      <dl className="mt-8 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
         <Stat label="사용한 금액" value={won(spent)} />
         <Stat label={remaining < 0 ? '초과 금액' : '남은 예산'} value={won(Math.abs(remaining))} danger={remaining < 0} />
         <Stat label="하루 권장 한도" value={won(daily)} />
@@ -205,9 +205,10 @@ export const FoodChips = ({ foods }) => (
   </div>
 );
 
+// 폰에서는 칸이 좁아 금액이 잘리므로 한 줄에 하나씩(이름 왼쪽 · 금액 오른쪽) 보여 준다.
 const Stat = ({ label, value, danger = false }) => (
-  <div className="rounded-2xl bg-cream/70 px-3 py-3">
+  <div className="flex items-center justify-between gap-3 rounded-2xl bg-cream/70 px-4 py-2.5 sm:block sm:px-3 sm:py-3">
     <dt className="text-xs text-muted">{label}</dt>
-    <dd className={`mt-1 truncate text-[15px] font-bold ${danger ? 'text-danger' : 'text-ink'}`}>{value}</dd>
+    <dd className={`text-[15px] font-bold sm:mt-1 sm:truncate ${danger ? 'text-danger' : 'text-ink'}`}>{value}</dd>
   </div>
 );
