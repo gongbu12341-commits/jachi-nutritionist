@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { getBudgetSummary } from '../api/api';
 import { AdviceList, BudgetPanel, FoodChips } from '../components/BudgetPanel';
@@ -79,9 +79,9 @@ const Report = () => {
   );
 };
 
-// 날짜별 누적 지출. 예산이 있으면 '예산 속도선'(말일에 예산에 닿는 직선)을 함께 그린다.
+// 날짜별 누적 지출
 const SpendingTrend = ({ summary, month }) => {
-  const { budget, daily_spent: daily, days_in_month: days, days_left: daysLeft } = summary;
+  const { daily_spent: daily, days_in_month: days, days_left: daysLeft } = summary;
   const today = days - daysLeft + 1;
   const cumulative = daily.reduce((sums, spent) => [...sums, (sums.at(-1) ?? 0) + spent], []);
   const data = daily.map((spent, i) => {
@@ -90,7 +90,6 @@ const SpendingTrend = ({ summary, month }) => {
       day,
       spent,
       cumulative: day <= today ? cumulative[i] : null,
-      pace: budget ? Math.round((budget * day) / days) : null,
     };
   });
 
@@ -101,10 +100,6 @@ const SpendingTrend = ({ summary, month }) => {
           <h2 className="text-lg font-bold">날짜별 지출</h2>
           <p className="mt-1 text-sm text-muted">{month}월 1일부터 오늘까지 쌓인 식비예요.</p>
         </div>
-        <ul className="flex gap-4 text-xs text-muted">
-          <li className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded-full bg-caramel" />누적 지출</li>
-          {budget && <li className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-muted" />예산 속도선</li>}
-        </ul>
       </div>
       <div className="mt-5 h-64">
         <ResponsiveContainer width="100%" height="100%">
@@ -125,7 +120,7 @@ const SpendingTrend = ({ summary, month }) => {
               tickFormatter={shortWon}
               tick={{ fontSize: 12, fill: 'var(--color-muted)' }}
             />
-            <Tooltip content={<TrendTooltip month={month} hasBudget={Boolean(budget)} />} cursor={{ stroke: 'var(--color-muted)', strokeWidth: 1 }} />
+            <Tooltip content={<TrendTooltip month={month} />} cursor={{ stroke: 'var(--color-muted)', strokeWidth: 1 }} />
             <Area
               type="monotone"
               dataKey="cumulative"
@@ -138,9 +133,6 @@ const SpendingTrend = ({ summary, month }) => {
               dot={false}
               activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--color-paper)' }}
             />
-            {budget && (
-              <Line type="linear" dataKey="pace" stroke="var(--color-muted)" strokeWidth={1.5} strokeDasharray="5 4" dot={false} activeDot={false} isAnimationActive={false} />
-            )}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -148,7 +140,7 @@ const SpendingTrend = ({ summary, month }) => {
   );
 };
 
-const TrendTooltip = ({ active, payload, month, hasBudget }) => {
+const TrendTooltip = ({ active, payload, month }) => {
   if (!active || !payload?.length) return null;
   const point = payload[0].payload;
   return (
@@ -159,9 +151,6 @@ const TrendTooltip = ({ active, payload, month, hasBudget }) => {
           <p className="flex justify-between gap-4"><span className="text-muted">이날 지출</span><b className="text-ink">{won(point.spent)}</b></p>
           <p className="flex justify-between gap-4"><span className="text-muted">누적 지출</span><b className="text-ink">{won(point.cumulative)}</b></p>
         </>
-      )}
-      {hasBudget && (
-        <p className="flex justify-between gap-4"><span className="text-muted">예산 속도</span><b className="text-ink">{won(point.pace)}</b></p>
       )}
     </div>
   );

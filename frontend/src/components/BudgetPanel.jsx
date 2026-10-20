@@ -38,7 +38,7 @@ export const BudgetPanel = ({ summary, onChanged }) => {
   );
 };
 
-// 추정치 없이 기록과 날짜로만 보여 준다. 막대 위 세로선은 '오늘까지 지난 기간'.
+// 예산 사용 현황. 막대 위 세로선은 '오늘까지 지난 기간'.
 const BudgetStatus = ({ summary, onEdit }) => {
   const { budget, spent, remaining, daily_allowance: daily, status } = summary;
   const percent = Math.min(spent / budget, 1) * 100;
@@ -48,8 +48,8 @@ const BudgetStatus = ({ summary, onEdit }) => {
     <div className="mt-5">
       <div className="flex items-end justify-between gap-3">
         <p className="text-sm text-muted">
-          이번 달 쓴 돈 <b className="text-2xl font-bold text-ink">{won(spent)}</b>
-          <span className="ml-1">/ {won(budget)} ({summary.spent_percent}%)</span>
+          이번 달 예산 <b className="text-2xl font-bold text-ink">{won(budget)}</b>
+          <span className="ml-1.5">중 {summary.spent_percent}% 사용</span>
         </p>
         <button type="button" onClick={onEdit} className="btn btn-ghost -mr-2 px-3 py-1.5 text-xs"><Pencil size={13} /> 예산 수정</button>
       </div>
@@ -64,18 +64,50 @@ const BudgetStatus = ({ summary, onEdit }) => {
         </span>
       </div>
       <dl className="mt-8 grid grid-cols-3 gap-3">
+        <Stat label="사용한 금액" value={won(spent)} />
         <Stat label={remaining < 0 ? '초과 금액' : '남은 예산'} value={won(Math.abs(remaining))} danger={remaining < 0} />
-        <Stat label="남은 기간" value={`${summary.days_left}일`} />
-        <Stat label="하루 사용 가능" value={won(daily)} />
+        <Stat label="하루 권장 한도" value={won(daily)} />
       </dl>
-      <ul className="mt-4 space-y-1.5 text-xs text-muted">
-        <li>· 한 달의 <b className="font-semibold text-ink">{summary.elapsed_percent}%</b>가 지났고 예산은 <b className="font-semibold text-ink">{summary.spent_percent}%</b>를 썼어요.</li>
-        <li>· 이번 달 장 본 날 <b className="font-semibold text-ink">{summary.shopping_days}일</b> · 구매 <b className="font-semibold text-ink">{summary.purchase_count}건</b></li>
-        {largest && (
-          <li>· 가장 큰 지출: {formatDate(largest.date)} {largest.name || '이름 없는 상품'} <b className="font-semibold text-ink">{won(largest.amount)}</b></li>
-        )}
+      <SavingTip summary={summary} />
+      <ul className="mt-3 space-y-1 text-xs text-muted">
+        <li>· 이번 달 장 본 날 {summary.shopping_days}일 · 구매 {summary.purchase_count}건</li>
+        {largest && <li>· 가장 큰 지출: {formatDate(largest.date)} {largest.name || '이름 없는 상품'} {won(largest.amount)}</li>}
       </ul>
-      <p className="mt-3 text-[11px] text-muted">식재료함에 저장한 금액 기준이에요. (재료를 지워도 지출 기록은 남아요)</p>
+      <p className="mt-3 text-[11px] text-muted">
+        식재료함에 저장한 금액 기준이에요. 하루 권장 한도는 남은 예산을 남은 {summary.days_left}일로 나눈 금액이에요.
+      </p>
+    </div>
+  );
+};
+
+// 하루 평균보다 조금 아끼면 월말에 얼마를 더 남길 수 있는지 계산해 보여 준다.
+// 아끼는 금액은 하루 평균의 약 25%를 500원 단위로 맞춘다. (500원~5,000원)
+const SavingTip = ({ summary }) => {
+  const { spent, remaining, days_left: daysLeft } = summary;
+  const elapsed = summary.days_in_month - daysLeft + 1;
+  const average = Math.round(spent / elapsed);
+  const b = (text) => <b className="font-semibold text-ink">{text}</b>;
+
+  let lines;
+  if (remaining < 0) {
+    lines = [<>이번 달이 {b(`${daysLeft}일`)} 남았는데 예산을 {b(won(-remaining))} 넘었어요.</>, '남은 기간은 식재료함에 있는 재료로 먼저 만들어 드세요.'];
+  } else if (spent === 0) {
+    lines = [<>이번 달이 {b(`${daysLeft}일`)} 남았어요. 아직 지출 기록이 없어요.</>];
+  } else {
+    const save = Math.min(Math.max(Math.round((average * 0.25) / 500) * 500, 500), 5000);
+    const leftover = remaining - average * daysLeft;
+    lines = [
+      <>이번 달이 {b(`${daysLeft}일`)} 남았고, 지금까지 하루 평균 {b(won(average))}을 썼어요.</>,
+      leftover >= 0
+        ? <>지금처럼 쓰면 월말에 {b(won(leftover))}이 남아요.</>
+        : <>지금처럼 쓰면 월말에 예산을 {b(won(-leftover))} 넘어요.</>,
+      <>하루 {b(won(save))}만 아껴도 {b(won(save * daysLeft))}을 더 남길 수 있어요.</>,
+    ];
+  }
+
+  return (
+    <div className="mt-4 space-y-1 rounded-2xl bg-butter/60 px-4 py-3 text-sm text-body">
+      {lines.map((line, i) => <p key={i}>{line}</p>)}
     </div>
   );
 };
