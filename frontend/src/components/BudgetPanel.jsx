@@ -40,6 +40,7 @@ export const BudgetPanel = ({ summary, onChanged }) => {
 
 const BudgetStatus = ({ summary, onEdit }) => {
   const { budget, spent, remaining, daily_allowance: daily, projected, status } = summary;
+  const elapsed = summary.days_in_month - summary.days_left + 1; // 오늘까지 지난 날 수
   const percent = Math.min(spent / budget, 1) * 100;
 
   return (
@@ -57,8 +58,13 @@ const BudgetStatus = ({ summary, onEdit }) => {
       <dl className="mt-4 grid grid-cols-3 gap-3">
         <Stat label={remaining < 0 ? '초과 금액' : '남은 예산'} value={won(Math.abs(remaining))} danger={remaining < 0} />
         <Stat label="하루 권장 식비" value={won(daily)} />
-        <Stat label="월말 예상" value={won(projected)} danger={projected > budget} />
+        <Stat label="이번 달 예상 지출" value={won(projected)} danger={projected > budget} />
       </dl>
+      <p className="mt-4 text-xs leading-relaxed text-muted">
+        지금까지 하루 평균 <b className="font-semibold text-ink">{won(spent / elapsed)}</b>씩 썼어요.
+        이 속도라면 이번 달 총 <b className="font-semibold text-ink">{won(projected)}</b>을 쓰게 돼요.
+        남은 {summary.days_left}일은 하루 {won(daily)} 안에서 쓰면 예산을 지킬 수 있어요.
+      </p>
     </div>
   );
 };
