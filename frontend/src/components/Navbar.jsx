@@ -4,6 +4,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import Logo from './Logo';
 import LevelAvatar from './LevelAvatar';
 import ThemeToggle from './ThemeToggle';
+import InstallButton from './InstallButton';
 
 // userName이 없으면 비회원 탐색 모드로 로그인 버튼만 노출한다.
 const Navbar = ({ userName, userLevel, onLogout }) => {
@@ -49,6 +50,7 @@ const Navbar = ({ userName, userLevel, onLogout }) => {
         </ul>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <InstallButton className="flex h-10 w-10 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white" />
           <ThemeToggle className="flex h-10 w-10 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white" />
           {userName ? (
             <div className="relative">
