@@ -5,7 +5,8 @@ import NoticeModal from './NoticeModal';
 import { analyzeReceipt } from '../api/api';
 import { useAuthGuard } from '../hooks/useAuthGuard';
 
-const UploadCard = ({ onSaveIngredients, onAnalyzed }) => {
+// children: 제목과 업로드 칸 사이에 넣을 내용 (홈에서는 영수증 분석 내역)
+const UploadCard = ({ onSaveIngredients, onAnalyzed, children }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [ocrResult, setOcrResult] = useState(null); // ocr_id와 상품 목록을 함께 보관
@@ -82,6 +83,8 @@ const UploadCard = ({ onSaveIngredients, onAnalyzed }) => {
             식재료함에 정리해 드려요.
           </p>
         </div>
+
+        {children && <div className="relative min-h-0 flex-1">{children}</div>}
 
         <div className="relative flex flex-col gap-3 rounded-2xl border border-dashed border-line bg-cream/60 p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted">JPG·PNG 이미지를 끌어다 놓거나 선택하세요</p>

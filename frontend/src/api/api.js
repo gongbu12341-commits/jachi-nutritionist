@@ -387,12 +387,6 @@ export async function getPopularPosts(limit = 5) {
     .slice(0, limit);
 }
 
-export async function getRecipesUnderBudget(maxPrice) {
-  const posts = await getPosts();
-  return posts
-    .filter((p) => p.recipe_price != null && p.recipe_price <= maxPrice);
-}
-
 export async function createPost({ category_name, title, content, ingredients, recipe_price, calories, image_url, recipe_detail }) {
   return requestBoard('/posts', {
     method: 'POST',

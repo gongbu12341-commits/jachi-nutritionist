@@ -5,7 +5,7 @@ import { ArrowRight, ChefHat, ChevronRight, Loader2, ReceiptText } from 'lucide-
 import { addInventoryItems, getBudgetSummary, getInventoryList, getOcrHistory, getPosts } from '../api/api';
 import Landing from '../components/Landing';
 import RecipeCard from '../components/RecipeCard';
-import LevelBadge from '../components/LevelBadge';
+import BudgetRecipes from '../components/BudgetRecipes';
 import MonthlySummary from '../components/MonthlySummary';
 import { CardGridSkeleton } from '../components/PopularPosts';
 import UploadCard from '../components/UploadCard';
@@ -129,7 +129,9 @@ const Dashboard = ({ user }) => {
       </header>
 
       <section className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
-        <UploadCard onSaveIngredients={handleSaveIngredients} onAnalyzed={loadReceiptHistory} />
+        <UploadCard onSaveIngredients={handleSaveIngredients} onAnalyzed={loadReceiptHistory}>
+          <ReceiptHistory items={receiptHistory} onOpen={setSelectedReceipt} isLoading={isHistoryLoading} />
+        </UploadCard>
         <MonthlySummary summary={summary} isLoading={isLoading} onChanged={loadSummary} />
       </section>
 
@@ -158,10 +160,13 @@ const Dashboard = ({ user }) => {
         )}
       </section>
 
-      <section className="grid gap-5 lg:grid-cols-[1fr_1.15fr]">
-        <ReceiptHistory items={receiptHistory} onOpen={setSelectedReceipt} isLoading={isHistoryLoading} />
-        <PopularList posts={popular} isLoading={isLoading} />
-      </section>
+      {isLoading ? (
+        <CardGridSkeleton count={4} />
+      ) : (
+        <BudgetRecipes posts={posts} dailyAllowance={summary?.daily_allowance} />
+      )}
+
+      <PopularFeed posts={popular} isLoading={isLoading} />
     </div>
   );
 };
@@ -177,22 +182,23 @@ const formatReceiptDate = (value) => {
   }).format(date);
 };
 
+// 영수증 카드 안에 들어가는 최근 분석 내역
 const ReceiptHistory = ({ items, isLoading, onOpen }) => (
-  <section className="card p-6">
-    <div className="mb-4 flex items-center justify-between">
-      <h2 className="text-lg font-bold">영수증 분석 내역</h2>
+  <div className="border-t border-line pt-4">
+    <div className="mb-2 flex items-center justify-between">
+      <h3 className="text-sm font-bold text-ink">영수증 분석 내역</h3>
       {items.length > 0 && <span className="text-xs text-muted">최근 {items.length}건</span>}
     </div>
 
     {isLoading ? (
-      <div className="flex h-40 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div>
+      <div className="flex h-32 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div>
     ) : items.length === 0 ? (
-      <div className="flex h-40 flex-col items-center justify-center gap-2 text-muted">
-        <ReceiptText size={30} className="text-line" />
+      <div className="flex h-32 flex-col items-center justify-center gap-2 text-muted">
+        <ReceiptText size={28} className="text-line" />
         <p className="text-sm">아직 분석한 영수증이 없어요.</p>
       </div>
     ) : (
-      <ul className="max-h-[276px] space-y-1 overflow-y-auto overscroll-contain pr-1">
+      <ul className="-mx-3 max-h-[300px] space-y-0.5 overflow-y-auto overscroll-contain pr-1">
         {items.map((item) => (
           <li key={item.ocr_id}>
             <button type="button" onClick={() => onOpen(item)} aria-label={`${item.store_name || '마트'} 영수증 상세 보기`} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left outline-none transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-caramel/30">
@@ -212,31 +218,28 @@ const ReceiptHistory = ({ items, isLoading, onOpen }) => (
         ))}
       </ul>
     )}
-  </section>
+  </div>
 );
 
-const PopularList = ({ posts, isLoading }) => (
-  <section className="card p-6">
-    <div className="mb-4 flex items-center justify-between">
-      <h2 className="text-lg font-bold">커뮤니티 인기글</h2>
-      <Link to="/community" className="text-sm font-medium text-muted hover:text-ink">더보기 <ChevronRight size={14} className="inline" /></Link>
+// 커뮤니티 인기글 TOP 5 (좋아요 → 별점 순). 폰에서는 옆으로 넘겨 본다.
+const PopularFeed = ({ posts, isLoading }) => (
+  <section>
+    <div className="mb-5 flex items-end justify-between gap-4">
+      <div>
+        <h2 className="text-2xl font-bold">커뮤니티 인기글 TOP 5</h2>
+        <p className="mt-1 text-sm text-muted">좋아요를 많이 받은 글이에요.</p>
+      </div>
+      <Link to="/community" className="btn btn-ghost shrink-0">더보기 <ChevronRight size={16} /></Link>
     </div>
     {isLoading ? (
-      <div className="flex h-40 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div>
+      <CardGridSkeleton count={4} />
     ) : posts.length === 0 ? (
-      <p className="py-14 text-center text-sm text-muted">아직 게시글이 없어요.</p>
+      <p className="card py-14 text-center text-sm text-muted">아직 게시글이 없어요.</p>
     ) : (
-      <ol className="divide-y divide-line">
+      <ol className="-mx-5 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 sm:-mx-8 sm:px-8 lg:mx-0 lg:grid lg:grid-cols-5 lg:overflow-visible lg:px-0 lg:pb-0">
         {posts.map((post, index) => (
-          <li key={post.post_id}>
-            <Link to={`/community/${post.post_id}`} className="group flex items-center gap-4 py-3">
-              <span className={`w-5 text-center text-lg font-bold ${index < 3 ? 'text-caramel' : 'text-muted/50'}`}>{index + 1}</span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-ink group-hover:text-caramel">{post.title}</p>
-                <p className="flex items-center gap-1.5 text-xs text-muted"><span className="truncate">{post.category_name} · {post.author_name}</span><LevelBadge level={post.author_level} /></p>
-              </div>
-              <span className="shrink-0 text-xs text-muted">좋아요 {post.like_count}</span>
-            </Link>
+          <li key={post.post_id} className="grid w-[68%] shrink-0 snap-start sm:w-[40%] lg:w-auto">
+            <RecipeCard post={post} rank={index + 1} compact />
           </li>
         ))}
       </ol>

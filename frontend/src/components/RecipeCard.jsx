@@ -6,8 +6,8 @@ import { FREE_BOARD, getPostCategoryStyle } from '../utils/postCategories';
 import LevelBadge from './LevelBadge';
 
 // 게시글 카드 (커뮤니티 그리드 · 홈 인기글 · 추천 레시피 공용)
-//   match가 있으면 "보유 재료 n/m" 배지를 이미지 위에 띄운다.
-const RecipeCard = ({ post, match = null, compact = false }) => {
+//   match가 있으면 "보유 재료 n/m" 배지를, rank가 있으면 "n위" 배지를 이미지 위에 띄운다.
+const RecipeCard = ({ post, match = null, rank = null, compact = false }) => {
   const isFree = post.category_name === FREE_BOARD;
 
   return (
@@ -24,6 +24,11 @@ const RecipeCard = ({ post, match = null, compact = false }) => {
         {post.is_hot && (
           <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-paper text-terra shadow-sm" aria-label="인기글">
             <Flame size={15} className="fill-terra" />
+          </span>
+        )}
+        {rank && (
+          <span className={`absolute bottom-3 left-3 rounded-full px-3 py-1 text-xs font-bold shadow-sm ${rank <= 3 ? 'bg-honey text-on-honey' : 'bg-espresso/85 text-white backdrop-blur'}`}>
+            {rank}위
           </span>
         )}
         {match && (
