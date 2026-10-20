@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ChefHat, ChevronRight, Loader2, ReceiptText } from 'lucide-react';
+import { ArrowRight, ChevronRight, Loader2, ReceiptText } from 'lucide-react';
 
 import { addInventoryItems, getBudgetSummary, getInventoryList, getOcrHistory, getPosts } from '../api/api';
 import Landing from '../components/Landing';
 import RecipeCard from '../components/RecipeCard';
-import BudgetRecipes from '../components/BudgetRecipes';
 import MonthlySummary from '../components/MonthlySummary';
 import { CardGridSkeleton } from '../components/PopularPosts';
 import UploadCard from '../components/UploadCard';
 import ReceiptDetail from '../components/ReceiptDetail';
+import RecommendedRecipes from '../components/RecommendedRecipes';
 import { useNotice } from '../context/NoticeContext';
-import { recommendRecipes } from '../utils/recipeMatch';
 
 // 비로그인: 소개 랜딩 / 로그인: 개인 대시보드
 const Home = ({ user }) => (user ? <Dashboard user={user} /> : <Landing />);
@@ -104,7 +103,6 @@ const Dashboard = ({ user }) => {
     }
   };
 
-  const recommendations = useMemo(() => recommendRecipes(posts, ingredients, 4), [posts, ingredients]);
   const popular = useMemo(
     () => [...posts].sort((a, b) => b.like_count - a.like_count || b.avg_star - a.avg_star).slice(0, 5),
     [posts],
@@ -135,35 +133,10 @@ const Dashboard = ({ user }) => {
         <MonthlySummary summary={summary} isLoading={isLoading} onChanged={loadSummary} />
       </section>
 
-      <section>
-        <div className="mb-5 flex items-end justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-bold">내 재료로 만들 수 있는 레시피</h2>
-            <p className="mt-1 text-sm text-muted">식재료함과 레시피 재료를 비교해 겹치는 게 많은 순서로 골랐어요.</p>
-          </div>
-          <Link to="/community?mine=1" className="btn btn-ghost hidden shrink-0 sm:inline-flex">더 찾아보기 <ChevronRight size={16} /></Link>
-        </div>
-        {isLoading ? (
-          <CardGridSkeleton count={4} />
-        ) : recommendations.length > 0 ? (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {recommendations.map(({ post, match }) => <RecipeCard key={post.post_id} post={post} match={match} />)}
-          </div>
-        ) : (
-          <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-butter text-caramel"><ChefHat size={22} /></span>
-            <p className="font-semibold text-ink">{ingredients.length ? '겹치는 재료가 있는 레시피가 아직 없어요' : '식재료함이 비어 있어요'}</p>
-            <p className="text-sm text-muted">
-              {ingredients.length ? '커뮤니티에서 다른 레시피를 둘러보거나 직접 공유해 보세요.' : '영수증을 올리면 가진 재료로 만들 수 있는 레시피를 추천해 드려요.'}
-            </p>
-          </div>
-        )}
-      </section>
-
       {isLoading ? (
         <CardGridSkeleton count={4} />
       ) : (
-        <BudgetRecipes posts={posts} dailyAllowance={summary?.daily_allowance} />
+        <RecommendedRecipes posts={posts} ingredients={ingredients} dailyAllowance={summary?.daily_allowance} />
       )}
 
       <PopularFeed posts={popular} isLoading={isLoading} />

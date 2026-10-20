@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Wallet } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChefHat, ChevronRight, Wallet } from 'lucide-react';
 
+import { recommendRecipes } from '../utils/recipeMatch';
 import RecipeCard from './RecipeCard';
 
 const PRESETS = [3000, 5000, 10000, 20000];
@@ -12,27 +14,24 @@ const mealBudgetFrom = (dailyAllowance) => {
   return Math.min(Math.max(Math.round(dailyAllowance / 2 / 1000) * 1000, 1000), 100000);
 };
 
-// 홈 화면 섹션: 한 끼 예산 안에서 만들 수 있는 레시피 (예전 '예산 레시피' 팝업)
-const BudgetRecipes = ({ posts, dailyAllowance }) => {
+// 홈 화면 섹션: 한 끼 예산 안에서, 내 식재료함 재료가 많이 겹치는 레시피부터 추천한다.
+const RecommendedRecipes = ({ posts, ingredients, dailyAllowance }) => {
   const myMealBudget = mealBudgetFrom(dailyAllowance);
   const [budget, setBudget] = useState(myMealBudget ?? 8000);
 
-  const recipes = useMemo(
-    () =>
-      posts
-        .filter((post) => post.recipe_price != null && post.recipe_price <= budget)
-        .sort((a, b) => b.like_count - a.like_count || b.avg_star - a.avg_star || a.recipe_price - b.recipe_price),
-    [posts, budget],
-  );
+  const recipes = useMemo(() => recommendRecipes(posts, ingredients, budget), [posts, ingredients, budget]);
 
   const chipClass = (active) =>
     `rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${active ? 'bg-espresso text-white' : 'bg-paper text-muted hover:text-ink'}`;
 
   return (
     <section>
-      <div className="mb-5">
-        <h2 className="text-2xl font-bold">예산 레시피</h2>
-        <p className="mt-1 text-sm text-muted">한 끼 예산 안에서 만들 수 있는 레시피를 좋아요 많은 순으로 골랐어요.</p>
+      <div className="mb-5 flex items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold">추천 레시피</h2>
+          <p className="mt-1 text-sm text-muted">한 끼 예산 안에서 내 식재료가 많이 들어가는 레시피부터 골랐어요.</p>
+        </div>
+        <Link to="/community?mine=1" className="btn btn-ghost hidden shrink-0 sm:inline-flex">더 찾아보기 <ChevronRight size={16} /></Link>
       </div>
 
       <div className="card mb-5 flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
@@ -71,15 +70,17 @@ const BudgetRecipes = ({ posts, dailyAllowance }) => {
 
       {recipes.length > 0 ? (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {recipes.slice(0, SHOW_COUNT).map((post) => <RecipeCard key={post.post_id} post={post} />)}
+          {recipes.slice(0, SHOW_COUNT).map(({ post, match }) => <RecipeCard key={post.post_id} post={post} match={match} />)}
         </div>
       ) : (
-        <p className="card flex min-h-[140px] items-center justify-center text-sm text-muted">
-          {budget.toLocaleString()}원으로 만들 수 있는 레시피가 아직 없어요. 예산을 조금 올려 보세요.
-        </p>
+        <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-butter text-caramel"><ChefHat size={22} /></span>
+          <p className="font-semibold text-ink">{budget.toLocaleString()}원으로 만들 수 있는 레시피가 아직 없어요</p>
+          <p className="text-sm text-muted">예산을 조금 올리거나 커뮤니티에 직접 레시피를 공유해 보세요.</p>
+        </div>
       )}
     </section>
   );
 };
 
-export default BudgetRecipes;
+export default RecommendedRecipes;

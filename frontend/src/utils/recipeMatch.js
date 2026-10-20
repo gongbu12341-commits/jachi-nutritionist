@@ -25,17 +25,20 @@ export const matchRecipe = (post, pantryNames) => {
   return { owned, missing, ratio: ingredients.length ? owned.length / ingredients.length : 0 };
 };
 
-// 보유 재료가 1개 이상인 레시피를 일치율 → 보유 개수 → 좋아요 순으로 정렬한다.
-export const recommendRecipes = (posts, inventoryItems, limit = 6) => {
+// 한 끼 예산 안의 레시피를 일치율 → 보유 개수 → 좋아요 → 별점 → 싼 순으로 정렬한다.
+//   식재료함이 비었거나 재료 태그가 없는 글은 match가 null이고, 좋아요 순으로 뒤따른다.
+export const recommendRecipes = (posts, inventoryItems, maxPrice) => {
   const pantryNames = buildPantryNames(inventoryItems);
-  if (!pantryNames.length) return [];
   return posts
-    .filter((post) => post.ingredients?.length)
-    .map((post) => ({ post, match: matchRecipe(post, pantryNames) }))
-    .filter(({ match }) => match.owned.length > 0)
+    .filter((post) => post.recipe_price != null && post.recipe_price <= maxPrice)
+    .map((post) => ({
+      post,
+      match: pantryNames.length && post.ingredients?.length ? matchRecipe(post, pantryNames) : null,
+    }))
     .sort((a, b) =>
-      b.match.ratio - a.match.ratio
-      || b.match.owned.length - a.match.owned.length
-      || b.post.like_count - a.post.like_count)
-    .slice(0, limit);
+      (b.match?.ratio ?? 0) - (a.match?.ratio ?? 0)
+      || (b.match?.owned.length ?? 0) - (a.match?.owned.length ?? 0)
+      || b.post.like_count - a.post.like_count
+      || b.post.avg_star - a.post.avg_star
+      || a.post.recipe_price - b.post.recipe_price);
 };
