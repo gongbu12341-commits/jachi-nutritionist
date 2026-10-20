@@ -149,7 +149,10 @@ def update_inventory(
 # ---- 4. 선택 삭제 : POST /inventory/delete-selected ----
 @router.post(
     "/delete-selected",
-    description="선택한 식재료 중 로그인한 사용자가 소유한 항목을 한 번에 삭제합니다.",
+    description=(
+        "선택한 식재료 중 로그인한 사용자가 소유한 항목을 한 번에 삭제합니다. "
+        "remove_expense가 true면 그 재료의 식비 지출 기록도 함께 지웁니다."
+    ),
 )
 def delete_selected_inventory(
     body: InventoryBulkDelete,
@@ -160,6 +163,14 @@ def delete_selected_inventory(
     conn = get_conn()
     cur = conn.cursor()
     try:
+        removed_expense_count = 0
+        if body.remove_expense:
+            # 잘못 등록한 재료: 이번 달 식비에서도 빠지도록 지출 기록을 같이 지운다.
+            cur.execute(
+                f"DELETE FROM Food_expense WHERE user_id = %s AND inventory_id IN ({placeholders})",
+                (user_id, *item_ids),
+            )
+            removed_expense_count = cur.rowcount
         cur.execute(
             f"DELETE FROM Inventory WHERE user_id = %s AND id IN ({placeholders})",
             (user_id, *item_ids),
@@ -169,4 +180,8 @@ def delete_selected_inventory(
     finally:
         cur.close()
         conn.close()
-    return {"deleted_count": deleted_count, "item_ids": item_ids}
+    return {
+        "deleted_count": deleted_count,
+        "removed_expense_count": removed_expense_count,
+        "item_ids": item_ids,
+    }

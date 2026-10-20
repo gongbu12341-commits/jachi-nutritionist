@@ -98,3 +98,10 @@ def test_report_for_new_user_explains_next_steps():
 def test_budget_must_be_in_range(value):
     with pytest.raises(ValidationError):
         BudgetUpdate(monthly_budget=value)
+
+
+def test_deleting_inventory_keeps_expense_unless_asked():
+    from app.schemas import InventoryBulkDelete
+
+    assert InventoryBulkDelete(item_ids=[1]).remove_expense is False
+    assert InventoryBulkDelete(item_ids=[1], remove_expense=True).remove_expense is True

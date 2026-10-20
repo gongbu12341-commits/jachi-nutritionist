@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import { Check, ListChecks, Loader2, Package, Pencil, Save, Search, Trash2, X } from 'lucide-react';
 
 import { deleteInventoryItems, getInventoryList, updateInventoryItem } from '../api/api';
+import DeleteReasonModal from '../components/DeleteReasonModal';
 import FoodIcon from '../components/FoodIcon';
 import { useNotice } from '../context/NoticeContext';
 import { CATEGORY_STYLE, FOOD_CATEGORIES, getFoodCategory } from '../utils/foodCategories';
 import { getInventoryItemName } from '../utils/utils';
 
 const Inventory = () => {
-  const { notify, confirm } = useNotice();
+  const { notify } = useNotice();
   const [items, setItems] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -18,6 +19,7 @@ const Inventory = () => {
   const [openedId, setOpenedId] = useState(null);
   const [editing, setEditing] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(null); // { ids, label } — 삭제 이유를 고르는 중
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [isDeleting, setIsDeleting] = useState(false);
@@ -88,16 +90,21 @@ const Inventory = () => {
     setSelectedIds(new Set());
   };
 
-  const handleDeleteSelected = async () => {
+  const handleDeleteSelected = () => {
     const count = selectedIds.size;
     if (!count) return;
-    const accepted = await confirm(`선택한 식재료 ${count}개를 삭제할까요? 삭제 후에는 되돌릴 수 없습니다.`);
-    if (!accepted) return;
+    setPendingDelete({ ids: [...selectedIds], label: `선택한 식재료 ${count}개` });
+  };
+
+  // 삭제 이유에 따라 식비 지출 기록을 남기거나(다 먹음) 함께 지운다(잘못 등록).
+  const runDelete = async (reason) => {
+    const { ids } = pendingDelete;
+    setPendingDelete(null);
     setIsDeleting(true);
     try {
-      const ids = [...selectedIds];
-      await deleteInventoryItems(ids);
-      setItems((current) => current.filter((entry) => !selectedIds.has(entry.id)));
+      await deleteInventoryItems(ids, { removeExpense: reason === 'mistake' });
+      const removed = new Set(ids);
+      setItems((current) => current.filter((entry) => !removed.has(entry.id)));
       setOpenedId(null);
       closeSelectionMode();
     } catch (error) {
@@ -110,19 +117,8 @@ const Inventory = () => {
   const detailItem = openedId == null ? null : items.find((item) => item.id === openedId);
   const closeDetail = useCallback(() => setOpenedId(null), []);
 
-  const handleDeleteOne = async (item) => {
-    const accepted = await confirm(`'${getInventoryItemName(item)}'을(를) 삭제할까요? 삭제 후에는 되돌릴 수 없습니다.`);
-    if (!accepted) return;
-    setIsDeleting(true);
-    try {
-      await deleteInventoryItems([item.id]);
-      setItems((current) => current.filter((entry) => entry.id !== item.id));
-      setOpenedId(null);
-    } catch (error) {
-      notify(error.message);
-    } finally {
-      setIsDeleting(false);
-    }
+  const handleDeleteOne = (item) => {
+    setPendingDelete({ ids: [item.id], label: `'${getInventoryItemName(item)}'` });
   };
 
   const beginEdit = (item) => {
@@ -291,6 +287,10 @@ const Inventory = () => {
           onDelete={() => handleDeleteOne(detailItem)}
           isDeleting={isDeleting}
         />
+      )}
+
+      {pendingDelete && (
+        <DeleteReasonModal label={pendingDelete.label} onChoose={runDelete} onCancel={() => setPendingDelete(null)} />
       )}
 
       {editing && (

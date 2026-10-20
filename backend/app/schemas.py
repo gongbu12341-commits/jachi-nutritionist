@@ -93,6 +93,13 @@ class InventoryBulkDelete(BaseModel):
         max_length=500,
         description="한 번에 삭제할 Inventory.id 목록.",
     )
+    remove_expense: bool = Field(
+        default=False,
+        description=(
+            "true면 이 재료로 기록된 식비 지출도 함께 지웁니다(잘못 등록한 경우). "
+            "false면 다 먹은 재료로 보고 지출은 남깁니다."
+        ),
+    )
 
 
 # ---------------------------------------------------------

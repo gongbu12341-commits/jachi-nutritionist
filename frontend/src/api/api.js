@@ -340,14 +340,15 @@ export async function getOcrHistory() {
 }
 
 // 선택한 식재료를 하나의 요청과 DB 트랜잭션으로 삭제한다.
-export async function deleteInventoryItems(itemIds) {
+// removeExpense: true면 잘못 등록한 재료로 보고 식비 지출 기록도 함께 지운다.
+export async function deleteInventoryItems(itemIds, { removeExpense = false } = {}) {
   const headers = authHeaders();
   if (!headers) throw new Error('로그인이 필요합니다.');
 
   const response = await fetch(`${API_BASE}/api/inventory/delete-selected`, {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ item_ids: itemIds }),
+    body: JSON.stringify({ item_ids: itemIds, remove_expense: removeExpense }),
   });
 
   const data = await response.json();
