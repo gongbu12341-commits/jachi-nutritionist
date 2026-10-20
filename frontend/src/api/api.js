@@ -258,6 +258,43 @@ export async function setMonthlyBudget(monthlyBudget) {
   return data;
 }
 
+// GET /api/budget/expenses → { items: [{ expense_id, item_name, food_category, amount, spent_at, inventory_id }] }
+export async function getExpenses() {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+
+  const response = await fetch(`${API_BASE}/api/budget/expenses`, { headers });
+  const data = await response.json();
+  if (!response.ok) throw new Error(getErrorMessage(data, '지출 내역을 불러오지 못했습니다.'));
+  return data;
+}
+
+// PUT /api/budget/expenses/{id} — 보낸 필드(item_name, amount, food_category)만 수정
+export async function updateExpense(expenseId, fields) {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+
+  const response = await fetch(`${API_BASE}/api/budget/expenses/${expenseId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(fields),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(getErrorMessage(data, '지출 기록을 수정하지 못했습니다.'));
+  return data;
+}
+
+// DELETE /api/budget/expenses/{id}
+export async function deleteExpense(expenseId) {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+
+  const response = await fetch(`${API_BASE}/api/budget/expenses/${expenseId}`, { method: 'DELETE', headers });
+  const data = await response.json();
+  if (!response.ok) throw new Error(getErrorMessage(data, '지출 기록을 삭제하지 못했습니다.'));
+  return data;
+}
+
 // GET /api/inventory/list → { items, total_price, total_calories }
 export async function getInventoryList() {
   const headers = authHeaders();

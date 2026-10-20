@@ -87,6 +87,14 @@ class BudgetUpdate(BaseModel):  # PUT /budget body
     )
 
 
+class ExpenseUpdate(BaseModel):  # PUT /budget/expenses/{id} body (보낸 필드만 수정)
+    item_name: str | None = Field(default=None, max_length=150, description="상품명 수정값.")
+    amount: int | None = Field(
+        default=None, ge=0, le=MAX_MONTHLY_BUDGET, description="금액 수정값(원)."
+    )
+    food_category: str | None = Field(default=None, description="식재료 대분류 수정값.")
+
+
 class InventoryBulkDelete(BaseModel):
     item_ids: list[int] = Field(
         min_length=1,

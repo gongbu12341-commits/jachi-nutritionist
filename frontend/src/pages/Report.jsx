@@ -4,6 +4,7 @@ import { Area, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis
 
 import { getBudgetSummary } from '../api/api';
 import { AdviceList, BudgetPanel, FoodChips } from '../components/BudgetPanel';
+import ExpenseList from '../components/ExpenseList';
 import MacroDonut from '../components/MacroDonut';
 import { FOOD_CATEGORIES } from '../utils/foodCategories';
 import { getCategoryEmoji } from '../utils/foodIcon';
@@ -75,6 +76,8 @@ const Report = () => {
         <CategorySpending categorySpent={summary.category_spent} />
         <NutrientDetail summary={summary} />
       </section>
+
+      <ExpenseList onChanged={load} />
     </div>
   );
 };
