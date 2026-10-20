@@ -225,6 +225,39 @@ export async function checkAttendance() {
   return data;
 }
 
+// ---------------------------------------------------------
+// 💰 한 달 식비 예산 · 영양 조언 API
+//    응답: { month, budget, spent, remaining, days_left, daily_allowance, projected,
+//           status: 'none'|'good'|'warn'|'over', nutrients, macro_ratio,
+//           advice: [{ kind, tone, title, message }], recommended_foods, item_count }
+// ---------------------------------------------------------
+
+// GET /api/budget/summary
+export async function getBudgetSummary() {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+
+  const response = await fetch(`${API_BASE}/api/budget/summary`, { headers });
+  const data = await response.json();
+  if (!response.ok) throw new Error(getErrorMessage(data, '식비 정보를 불러오지 못했습니다.'));
+  return data;
+}
+
+// PUT /api/budget → { monthly_budget }  (0 또는 null이면 예산 해제)
+export async function setMonthlyBudget(monthlyBudget) {
+  const headers = authHeaders();
+  if (!headers) throw new Error('로그인이 필요합니다.');
+
+  const response = await fetch(`${API_BASE}/api/budget`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ monthly_budget: monthlyBudget }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(getErrorMessage(data, '예산을 저장하지 못했습니다.'));
+  return data;
+}
+
 // GET /api/inventory/list → { items, total_price, total_calories }
 export async function getInventoryList() {
   const headers = authHeaders();

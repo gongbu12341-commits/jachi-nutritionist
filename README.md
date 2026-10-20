@@ -9,6 +9,7 @@
 | 백엔드 | FastAPI, SQLAlchemy, MySQL 8 |
 | 영수증 분석 | Google Gemini 이미지 인식 (API 키가 없으면 로컬 OCR(RapidOCR)로 동작) |
 | 챗봇 | Google Gemini (API 키가 없으면 챗봇만 꺼짐) |
+| 식비·영양 관리 | 한 달 식비 예산 대비 지출·하루 권장 식비, 탄단지 에너지 비율, 규칙 기반 예산·영양·가성비 조언 (`app/budget.py`) |
 
 ---
 

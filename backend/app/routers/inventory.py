@@ -5,6 +5,7 @@ from ..database import get_conn
 from ..deps import get_current_user
 from ..food_categories import classify_food_category, normalize_food_category
 from ..schemas import InventoryBulkDelete, InventoryCreate, InventoryUpdate
+from .budget import record_expense, sync_expense
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 
@@ -66,6 +67,9 @@ def add_inventory(body: InventoryCreate, user_id: int = Depends(get_current_user
     cur = conn.cursor()
     try:
         for it in body.items:
+            category = normalize_food_category(it.food_category) or classify_food_category(
+                it.original_name, it.custom_name
+            )
             cur.execute(
                 """
                 INSERT INTO Inventory
@@ -83,9 +87,17 @@ def add_inventory(body: InventoryCreate, user_id: int = Depends(get_current_user
                     it.quantity,
                     it.unit,
                     it.custom_name,
-                    normalize_food_category(it.food_category)
-                    or classify_food_category(it.original_name, it.custom_name),
+                    category,
                 ),
+            )
+            # 재료를 나중에 지워도 이번 달 식비에는 남도록 지출을 따로 기록한다.
+            record_expense(
+                cur,
+                user_id,
+                cur.lastrowid,
+                it.custom_name or it.original_name,
+                category,
+                it.total_price if it.total_price is not None else it.price,
             )
         conn.commit()
     finally:
@@ -126,6 +138,7 @@ def update_inventory(
             raise HTTPException(403, "본인의 식재료만 수정할 수 있습니다.")
         set_clause = ", ".join(f"{k} = %s" for k in fields)  # 키는 스키마로 제한됨(안전)
         cur.execute(f"UPDATE Inventory SET {set_clause} WHERE id = %s", (*fields.values(), item_id))
+        sync_expense(cur, item_id)
         conn.commit()
     finally:
         cur.close()

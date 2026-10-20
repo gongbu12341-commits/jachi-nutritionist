@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ChefHat, ChevronRight, Loader2, ReceiptText } from 'lucide-react';
 
-import { addInventoryItems, getInventoryList, getOcrHistory, getPosts } from '../api/api';
+import { addInventoryItems, getBudgetSummary, getInventoryList, getOcrHistory, getPosts } from '../api/api';
 import Landing from '../components/Landing';
 import RecipeCard from '../components/RecipeCard';
 import LevelBadge from '../components/LevelBadge';
+import MonthlySummary from '../components/MonthlySummary';
 import { CardGridSkeleton } from '../components/PopularPosts';
 import UploadCard from '../components/UploadCard';
 import ReceiptDetail from '../components/ReceiptDetail';
@@ -24,10 +25,19 @@ const Dashboard = ({ user }) => {
   const [receiptHistory, setReceiptHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isHistoryLoading, setIsHistoryLoading] = useState(true);
+  const [summary, setSummary] = useState(null);
 
   const loadInventory = async () => {
     const data = await getInventoryList();
     setIngredients(data.items);
+  };
+
+  const loadSummary = async () => {
+    try {
+      setSummary(await getBudgetSummary());
+    } catch (error) {
+      console.error('식비 요약 로딩 실패:', error);
+    }
   };
 
   const loadReceiptHistory = async () => {
@@ -46,10 +56,11 @@ const Dashboard = ({ user }) => {
     let cancelled = false;
 
     const load = async () => {
-      const [inventoryResult, historyResult, postsResult] = await Promise.allSettled([
+      const [inventoryResult, historyResult, postsResult, summaryResult] = await Promise.allSettled([
         getInventoryList(),
         getOcrHistory(),
         getPosts(),
+        getBudgetSummary(),
       ]);
       if (cancelled) return;
       if (inventoryResult.status === 'fulfilled') setIngredients(inventoryResult.value.items);
@@ -58,6 +69,8 @@ const Dashboard = ({ user }) => {
       else console.error('영수증 분석 내역 로딩 실패:', historyResult.reason);
       if (postsResult.status === 'fulfilled') setPosts(postsResult.value);
       else console.error('게시글 로딩 실패:', postsResult.reason);
+      if (summaryResult.status === 'fulfilled') setSummary(summaryResult.value);
+      else console.error('식비 요약 로딩 실패:', summaryResult.reason);
       setIsLoading(false);
       setIsHistoryLoading(false);
     };
@@ -80,8 +93,7 @@ const Dashboard = ({ user }) => {
         })),
         ocrId ?? null,
       );
-      await loadInventory();
-      await loadReceiptHistory();
+      await Promise.all([loadInventory(), loadReceiptHistory(), loadSummary()]);
       notify({
         title: '식재료 저장 완료',
         message: '새 식재료를 인벤토리에 저장했어요.',
@@ -91,17 +103,6 @@ const Dashboard = ({ user }) => {
       notify(error.message);
     }
   };
-
-  const totals = ingredients.reduce(
-    (sum, item) => ({
-      calories: sum.calories + (Number(item.calories) || 0),
-      protein: sum.protein + (Number(item.protein) || 0),
-      fat: sum.fat + (Number(item.fat) || 0),
-      carbs: sum.carbs + (Number(item.carbs) || 0),
-      price: sum.price + (Number(item.total_price ?? item.price) || 0),
-    }),
-    { calories: 0, protein: 0, fat: 0, carbs: 0, price: 0 },
-  );
 
   const recommendations = useMemo(() => recommendRecipes(posts, ingredients, 4), [posts, ingredients]);
   const popular = useMemo(
@@ -129,7 +130,7 @@ const Dashboard = ({ user }) => {
 
       <section className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
         <UploadCard onSaveIngredients={handleSaveIngredients} onAnalyzed={loadReceiptHistory} />
-        <PantrySummary isLoading={isLoading} count={ingredients.length} totals={totals} />
+        <MonthlySummary summary={summary} isLoading={isLoading} onChanged={loadSummary} />
       </section>
 
       <section>
@@ -164,65 +165,6 @@ const Dashboard = ({ user }) => {
     </div>
   );
 };
-
-const PantrySummary = ({ isLoading, count, totals }) => {
-  const macroTotal = totals.protein + totals.fat + totals.carbs;
-  const macros = [
-    { label: '탄수화물', value: totals.carbs, color: 'bg-honey' },
-    { label: '단백질', value: totals.protein, color: 'bg-caramel' },
-    { label: '지방', value: totals.fat, color: 'bg-peach' },
-  ];
-
-  return (
-    <div className="card flex flex-col p-6 md:p-7">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold">식재료함 한눈에 보기</h2>
-        <Link to="/inventory" className="text-sm font-medium text-muted hover:text-ink">전체 <ChevronRight size={14} className="inline" /></Link>
-      </div>
-      {isLoading ? (
-        <div className="flex flex-1 items-center justify-center py-12 text-muted"><Loader2 className="animate-spin" /></div>
-      ) : (
-        <>
-          <dl className="mt-5 grid grid-cols-3 gap-3">
-            <Stat label="보유 식재료" value={count} unit="종" />
-            <Stat label="총 구매금액" value={Math.round(totals.price).toLocaleString()} unit="원" />
-            <Stat label="누적 칼로리" value={Math.round(totals.calories).toLocaleString()} unit="kcal" />
-          </dl>
-          <div className="mt-6">
-            <p className="text-[13px] font-semibold text-muted">영양소 비율</p>
-            {macroTotal > 0 ? (
-              <>
-                <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-cream-deep">
-                  {macros.map((m) => <span key={m.label} className={m.color} style={{ width: `${(m.value / macroTotal) * 100}%` }} />)}
-                </div>
-                <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-                  {macros.map((m) => (
-                    <li key={m.label} className="flex items-center gap-1.5">
-                      <span className={`h-2.5 w-2.5 rounded-full ${m.color}`} />
-                      <span className="text-muted">{m.label}</span>
-                      <b className="font-semibold text-ink">{Math.round(m.value)}g</b>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="mt-2 text-sm text-muted">영수증을 등록하면 영양소가 분석됩니다.</p>
-            )}
-          </div>
-        </>
-      )}
-    </div>
-  );
-};
-
-const Stat = ({ label, value, unit }) => (
-  <div className="rounded-2xl bg-cream/70 px-3 py-3.5">
-    <dt className="text-xs text-muted">{label}</dt>
-    <dd className="mt-1 truncate text-lg font-bold text-ink">
-      {value}<span className="ml-0.5 text-xs font-medium text-muted">{unit}</span>
-    </dd>
-  </div>
-);
 
 const formatReceiptDate = (value) => {
   const date = new Date(String(value).replace(' ', 'T'));

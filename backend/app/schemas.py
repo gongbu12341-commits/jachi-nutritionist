@@ -3,6 +3,8 @@
 # =========================================================
 from pydantic import BaseModel, Field, model_validator
 
+from .budget import MAX_MONTHLY_BUDGET
+
 
 # ---------------------------------------------------------
 # 🔐 인증(auth) 관련 스키마
@@ -74,6 +76,15 @@ class InventoryUpdate(BaseModel):  # PUT body (보낸 필드만 수정)
     quantity: int | None = Field(default=None, description="수량 수정값.")
     unit: str | None = Field(default=None, description="단위 수정값.")
     food_category: str | None = Field(default=None, description="식재료 UI 대분류 수정값.")
+
+
+class BudgetUpdate(BaseModel):  # PUT /budget body
+    monthly_budget: int | None = Field(
+        default=None,
+        ge=0,
+        le=MAX_MONTHLY_BUDGET,
+        description="한 달 식비 예산(원). 0 또는 null이면 예산을 해제합니다.",
+    )
 
 
 class InventoryBulkDelete(BaseModel):
