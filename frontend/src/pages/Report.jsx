@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, RotateCcw } from 'lucide-react';
 import { Area, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-import { getBudgetSummary } from '../api/api';
+import { getBudgetSummary, resetReport } from '../api/api';
+import { useNotice } from '../context/NoticeContext';
 import { AdviceList, BudgetPanel, FoodChips } from '../components/BudgetPanel';
-import ExpenseList from '../components/ExpenseList';
+import ResetReportModal from '../components/ResetReportModal';
 import MacroDonut from '../components/MacroDonut';
 import { FOOD_CATEGORIES } from '../utils/foodCategories';
 import { getCategoryEmoji } from '../utils/foodIcon';
@@ -23,6 +24,9 @@ const KCAL_PER_GRAM = { carbs: 4, protein: 4, fat: 9 };
 const Report = () => {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState(null);
+  const [isResetOpen, setIsResetOpen] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const { notify } = useNotice();
 
   const load = async () => {
     try {
@@ -30,6 +34,25 @@ const Report = () => {
       setError(null);
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleReset = async (scope) => {
+    setIsResetOpen(false);
+    setIsResetting(true);
+    try {
+      const result = await resetReport({ includeBudget: scope === 'all' });
+      await load();
+      notify({
+        title: '리포트를 초기화했어요',
+        message: result.budget_cleared
+          ? `지출 기록 ${result.removed_expense_count}건과 예산을 지웠어요. 예산을 다시 정해 주세요.`
+          : `지출 기록 ${result.removed_expense_count}건을 지웠어요.`,
+      });
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setIsResetting(false);
     }
   };
 
@@ -53,10 +76,17 @@ const Report = () => {
 
   return (
     <div className="mx-auto flex max-w-6xl animate-fade-up flex-col gap-6 px-5 pb-10 pt-10 sm:px-8">
-      <header>
-        <p className="text-sm font-medium text-muted">{month}월 식비·영양</p>
-        <h1 className="mt-1 text-3xl font-bold sm:text-4xl">내 리포트</h1>
-        <p className="mt-2 text-sm text-muted">이번 달 식비와 식재료함의 영양을 정리하고, 상황에 맞는 조언을 드려요.</p>
+      {isResetOpen && <ResetReportModal month={month} onChoose={handleReset} onCancel={() => setIsResetOpen(false)} />}
+
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-sm font-medium text-muted">{month}월 식비·영양</p>
+          <h1 className="mt-1 text-3xl font-bold sm:text-4xl">내 리포트</h1>
+          <p className="mt-2 text-sm text-muted">이번 달 식비와 식재료함의 영양을 정리하고, 상황에 맞는 조언을 드려요.</p>
+        </div>
+        <button type="button" onClick={() => setIsResetOpen(true)} disabled={isResetting} className="btn btn-secondary self-start sm:self-auto">
+          {isResetting ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />} 리포트 초기화
+        </button>
       </header>
 
       <section className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
@@ -76,8 +106,6 @@ const Report = () => {
         <CategorySpending categorySpent={summary.category_spent} />
         <NutrientDetail summary={summary} />
       </section>
-
-      <ExpenseList onChanged={load} />
     </div>
   );
 };

@@ -105,3 +105,10 @@ def test_deleting_inventory_keeps_expense_unless_asked():
 
     assert InventoryBulkDelete(item_ids=[1]).remove_expense is False
     assert InventoryBulkDelete(item_ids=[1], remove_expense=True).remove_expense is True
+
+
+def test_report_reset_keeps_budget_unless_asked():
+    from app.schemas import ReportReset
+
+    assert ReportReset().include_budget is False
+    assert ReportReset(include_budget=True).include_budget is True
