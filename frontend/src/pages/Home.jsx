@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ChevronRight, Loader2, ReceiptText } from 'lucide-react';
+import { ArrowRight, ChevronRight, Loader2, ReceiptText, X } from 'lucide-react';
 
 import { addInventoryItems, getBudgetSummary, getInventoryList, getOcrHistory, getPosts } from '../api/api';
 import Landing from '../components/Landing';
@@ -155,44 +155,94 @@ const formatReceiptDate = (value) => {
   }).format(date);
 };
 
-// 영수증 카드 안에 들어가는 최근 분석 내역
-const ReceiptHistory = ({ items, isLoading, onOpen }) => (
-  <div className="border-t border-line pt-4">
-    <div className="mb-2 flex items-center justify-between">
-      <h3 className="text-sm font-bold text-ink">영수증 분석 내역</h3>
-      {items.length > 0 && <span className="text-xs text-muted">최근 {items.length}건</span>}
-    </div>
+// 영수증이 많아져도 홈 화면이 길어지지 않도록 카드에는 최근 몇 건만 보여 준다.
+const RECENT_RECEIPT_COUNT = 3;
 
-    {isLoading ? (
-      <div className="flex h-32 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div>
-    ) : items.length === 0 ? (
-      <div className="flex h-32 flex-col items-center justify-center gap-2 text-muted">
-        <ReceiptText size={28} className="text-line" />
-        <p className="text-sm">아직 분석한 영수증이 없어요.</p>
+// 영수증 카드 안에 들어가는 최근 분석 내역. 나머지는 '더보기' 창에서 본다.
+const ReceiptHistory = ({ items, isLoading, onOpen }) => {
+  const [isAllOpen, setIsAllOpen] = useState(false);
+  const hiddenCount = items.length - RECENT_RECEIPT_COUNT;
+
+  return (
+    <div className="border-t border-line pt-4">
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="text-sm font-bold text-ink">영수증 분석 내역</h3>
+        {items.length > 0 && <span className="text-xs text-muted">전체 {items.length}건</span>}
       </div>
-    ) : (
-      <ul className="-mx-3 max-h-[300px] space-y-0.5 overflow-y-auto overscroll-contain pr-1">
-        {items.map((item) => (
-          <li key={item.ocr_id}>
-            <button type="button" onClick={() => onOpen(item)} aria-label={`${item.store_name || '마트'} 영수증 상세 보기`} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left outline-none transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-caramel/30">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-peach-soft text-terra"><ReceiptText size={18} /></span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-ink" title={item.store_name}>{item.store_name || '마트'} 영수증</p>
-                <p className="mt-0.5 text-xs text-muted">{formatReceiptDate(item.created_at)}</p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-sm font-bold text-ink">{Number(item.total_price).toLocaleString()}원</p>
-                <p className="text-[11px] text-muted">
-                  {item.item_count}개 인식 · {item.saved_item_count > 0 ? `${item.saved_item_count}개 저장` : '저장 전'}
-                </p>
-              </div>
+
+      {isLoading ? (
+        <div className="flex h-32 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div>
+      ) : items.length === 0 ? (
+        <div className="flex h-32 flex-col items-center justify-center gap-2 text-muted">
+          <ReceiptText size={28} className="text-line" />
+          <p className="text-sm">아직 분석한 영수증이 없어요.</p>
+        </div>
+      ) : (
+        <>
+          <ul className="-mx-3 space-y-0.5">
+            {items.slice(0, RECENT_RECEIPT_COUNT).map((item) => (
+              <li key={item.ocr_id}><ReceiptRow item={item} onOpen={onOpen} /></li>
+            ))}
+          </ul>
+          {hiddenCount > 0 && (
+            <button type="button" onClick={() => setIsAllOpen(true)} className="btn btn-ghost mt-1 w-full py-2 text-sm">
+              더보기 ({hiddenCount}건) <ChevronRight size={16} />
             </button>
-          </li>
-        ))}
-      </ul>
-    )}
-  </div>
+          )}
+        </>
+      )}
+
+      {isAllOpen && (
+        <ReceiptHistoryModal
+          items={items}
+          onClose={() => setIsAllOpen(false)}
+          onOpen={(item) => { setIsAllOpen(false); onOpen(item); }}
+        />
+      )}
+    </div>
+  );
+};
+
+const ReceiptRow = ({ item, onOpen }) => (
+  <button type="button" onClick={() => onOpen(item)} aria-label={`${item.store_name || '마트'} 영수증 상세 보기`} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left outline-none transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-caramel/30">
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-peach-soft text-terra"><ReceiptText size={18} /></span>
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-sm font-semibold text-ink" title={item.store_name}>{item.store_name || '마트'} 영수증</p>
+      <p className="mt-0.5 text-xs text-muted">{formatReceiptDate(item.created_at)}</p>
+    </div>
+    <div className="shrink-0 text-right">
+      <p className="text-sm font-bold text-ink">{Number(item.total_price).toLocaleString()}원</p>
+      <p className="text-[11px] text-muted">
+        {item.item_count}개 인식 · {item.saved_item_count > 0 ? `${item.saved_item_count}개 저장` : '저장 전'}
+      </p>
+    </div>
+  </button>
 );
+
+// 전체 분석 내역 창. 항목을 누르면 이 창을 닫고 영수증 상세를 연다.
+const ReceiptHistoryModal = ({ items, onClose, onOpen }) => {
+  useEffect(() => {
+    const closeOnEscape = (event) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [onClose]);
+
+  return (
+    <div className="overlay" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-labelledby="receipt-history-title" onMouseDown={(event) => event.stopPropagation()} className="modal flex max-h-[80vh] max-w-md flex-col p-6">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="receipt-history-title" className="text-lg font-bold">영수증 분석 내역 <span className="text-sm font-medium text-muted">{items.length}건</span></h2>
+          <button type="button" onClick={onClose} aria-label="닫기" className="icon-btn -mr-2" autoFocus><X size={20} /></button>
+        </div>
+        <ul className="-mx-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain">
+          {items.map((item) => (
+            <li key={item.ocr_id}><ReceiptRow item={item} onOpen={onOpen} /></li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+};
 
 // 커뮤니티 인기글 TOP 5 (좋아요 → 별점 순). 폰에서는 옆으로 넘겨 본다.
 const PopularFeed = ({ posts, isLoading }) => (

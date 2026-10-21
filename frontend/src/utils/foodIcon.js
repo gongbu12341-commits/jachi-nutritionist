@@ -20,13 +20,18 @@ const OTHER = 'other';
 export const SCALLION_ICON = 'scallion';
 export const PORK_BELLY_ICON = 'porkBelly';
 export const TOFU_ICON = 'tofu';
-const SVG_ICONS = [SCALLION_ICON, PORK_BELLY_ICON, TOFU_ICON];
+export const GOCHUGARU_ICON = 'gochugaru';
+export const RAMEN_ICON = 'ramen';
+export const CHICKEN_BREAST_ICON = 'chickenBreast';
+const SVG_ICONS = [SCALLION_ICON, PORK_BELLY_ICON, TOFU_ICON, GOCHUGARU_ICON, RAMEN_ICON, CHICKEN_BREAST_ICON];
 
 const FOOD_EMOJI_RULES = [
   // 양념·가공식품 (채소·육류 이름이 들어간 양념이 많아 가장 먼저 검사)
   ['🫙', [OTHER, VEG], ['고추장', '된장', '쌈장', '춘장', '청국장', '잼', '김치', '깍두기', '장아찌', '피클', '젓갈', '단무지']],
   ['🍯', [OTHER], ['꿀', '물엿', '올리고당', '시럽', '조청']],
-  ['🧂', [OTHER, VEG], ['고춧가루', '소금', '설탕', '후추', '조미료', '다시다', '맛소금', '카레', '짜장', '전분', '베이킹']],
+  // 고춧가루는 🧂(소금통)로는 알아보기 어려워 그릇에 담긴 고춧가루를 SVG로 그린다.
+  [GOCHUGARU_ICON, [OTHER, VEG], ['고춧가루', '고추가루']],
+  ['🧂', [OTHER, VEG], ['소금', '설탕', '후추', '조미료', '다시다', '맛소금', '카레', '짜장', '전분', '베이킹']],
   // 간장병 이모지가 없어 병 모양(🍶)을 쓴다. 🫗(액체 붓기)는 물컵처럼 보여 쓰지 않는다.
   ['🫒', [OTHER], ['올리브유', '올리브오일']],
   ['🍶', [OTHER], ['간장', '식초', '액젓', '맛술', '미림', '쯔유', '참기름', '들기름', '식용유', '카놀라유', '포도씨유', '해바라기유', '오일', '육수']],
@@ -66,6 +71,8 @@ const FOOD_EMOJI_RULES = [
   [PORK_BELLY_ICON, [MEAT, OTHER], ['삼겹살', '오겹살', '통삼겹']],
   ['🌭', [MEAT, OTHER], ['소시지', '소세지', '비엔나', '프랑크', '핫도그']],
   ['🍔', [MEAT, OTHER, GRAIN], ['햄버거', '버거', '패티', '떡갈비', '함박']],
+  // 닭가슴살·안심은 뼈 없는 살코기라 🍗(닭다리) 대신 SVG로 그린다.
+  [CHICKEN_BREAST_ICON, [MEAT, OTHER], ['닭가슴살', '닭안심', '닭 가슴살']],
   ['🍗', [MEAT, OTHER], ['닭', '치킨', '오리', '윙', '봉 ', '너겟', '가라아게', '칠면조']],
   ['🍖', [MEAT, OTHER], ['갈비', '족발', '수육', '보쌈', '폭립', '뼈', '사골', '꼬리']],
   ['🥩', [MEAT, OTHER], ['소고기', '쇠고기', '한우', '돼지', '돈육', '한돈', '목살', '항정', '갈매기', '앞다리', '뒷다리', '등심', '안심', '채끝', '차돌', '양지', '우둔', '사태', '부채살', '스테이크', '불고기', '다짐육', '민찌', '양고기', '대패', '제육', '고기', '정육', '육 ']],
@@ -126,7 +133,9 @@ const FOOD_EMOJI_RULES = [
   ['🧇', [GRAIN, OTHER], ['와플']],
   ['🍞', [GRAIN, OTHER], ['식빵', '빵', '모닝롤', '번 ', '카스테라']],
   ['🍝', [GRAIN, OTHER], ['파스타', '스파게티', '펜네', '마카로니', '푸실리']],
-  ['🍜', [GRAIN, OTHER], ['라면', '국수', '우동', '소면', '냉면', '쌀국수', '칼국수', '당면', '짬뽕', '메밀', '소바', '면 ']],
+  // 장 본 라면은 봉지 라면이 대부분이라 🍜(끓인 라면) 대신 라면 봉지를 SVG로 그린다.
+  [RAMEN_ICON, [GRAIN, OTHER], ['라면', '짜파게티', '너구리', '안성탕면', '불닭볶음면']],
+  ['🍜', [GRAIN, OTHER], ['국수', '우동', '소면', '냉면', '쌀국수', '칼국수', '당면', '짬뽕', '메밀', '소바', '면 ']],
   ['🍡', [GRAIN, OTHER], ['떡', '가래떡', '떡볶이', '떡국']],
   ['🍙', [GRAIN, OTHER], ['주먹밥', '삼각김밥', '김밥']],
   ['🥣', [GRAIN, OTHER, DAIRY], ['시리얼', '귀리', '오트밀', '오트', '그래놀라', '콘푸로스트', '뮤즐리']],
