@@ -38,7 +38,7 @@ export const BudgetPanel = ({ summary, onChanged }) => {
   );
 };
 
-// 예산 사용 현황. 막대 위 세로선은 '오늘까지 지난 기간'.
+// 예산 사용 현황
 const BudgetStatus = ({ summary, onEdit }) => {
   const { budget, spent, remaining, daily_allowance: daily, status } = summary;
   const percent = Math.min(spent / budget, 1) * 100;
@@ -53,17 +53,10 @@ const BudgetStatus = ({ summary, onEdit }) => {
         </p>
         <button type="button" onClick={onEdit} className="btn btn-ghost -mr-2 px-3 py-1.5 text-xs"><Pencil size={13} /> 예산 수정</button>
       </div>
-      <div className="relative mt-2">
-        <div className="h-3 overflow-hidden rounded-full bg-cream-deep" role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100} aria-label="예산 사용률">
-          <span className={`block h-full rounded-full ${BAR_COLOR[status]}`} style={{ width: `${percent}%` }} />
-        </div>
-        <span className="absolute -top-1 h-5 w-0.5 rounded-full bg-ink/60" style={{ left: `${summary.elapsed_percent}%` }} aria-hidden="true" />
-        {/* 글자가 카드 밖으로 나가지 않도록 위치를 12~88% 안으로 제한한다. */}
-        <span className="absolute top-full mt-1.5 -translate-x-1/2 whitespace-nowrap text-[11px] text-muted" style={{ left: `${Math.min(Math.max(summary.elapsed_percent, 12), 88)}%` }}>
-          오늘 · 한 달의 {summary.elapsed_percent}%
-        </span>
+      <div className="mt-2 h-3 overflow-hidden rounded-full bg-cream-deep" role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100} aria-label="예산 사용률">
+        <span className={`block h-full rounded-full ${BAR_COLOR[status]}`} style={{ width: `${percent}%` }} />
       </div>
-      <dl className="mt-8 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+      <dl className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
         <Stat label="사용한 금액" value={won(spent)} />
         <Stat label={remaining < 0 ? '초과 금액' : '남은 예산'} value={won(Math.abs(remaining))} danger={remaining < 0} />
         <Stat label="하루 권장 한도" value={won(daily)} />

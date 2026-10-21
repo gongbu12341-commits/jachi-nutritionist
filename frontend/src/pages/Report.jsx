@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Loader2, RotateCcw } from 'lucide-react';
-import { Area, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, CartesianGrid, ComposedChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { getBudgetSummary, resetReport } from '../api/api';
 import { useNotice } from '../context/NoticeContext';
@@ -110,9 +110,10 @@ const Report = () => {
   );
 };
 
-// 날짜별 누적 지출
+// 날짜별 누적 지출. 예산이 있으면 세로축 끝을 이번 달 예산으로 맞추고 예산선을 그린다.
+// 예산을 넘겨 쓰면 그래프가 잘리지 않도록 세로축을 지출만큼 늘린다.
 const SpendingTrend = ({ summary, month }) => {
-  const { daily_spent: daily, days_in_month: days, days_left: daysLeft } = summary;
+  const { budget, daily_spent: daily, days_in_month: days, days_left: daysLeft } = summary;
   const today = days - daysLeft + 1;
   const cumulative = daily.reduce((sums, spent) => [...sums, (sums.at(-1) ?? 0) + spent], []);
   const data = daily.map((spent, i) => {
@@ -123,6 +124,8 @@ const SpendingTrend = ({ summary, month }) => {
       cumulative: day <= today ? cumulative[i] : null,
     };
   });
+  const yMax = budget ? Math.max(budget, cumulative.at(-1) ?? 0) : undefined;
+  const yTicks = budget && yMax === budget ? [0, 0.25, 0.5, 0.75, 1].map((r) => budget * r) : undefined;
 
   return (
     <section className="card p-6 md:p-7">
@@ -148,9 +151,19 @@ const SpendingTrend = ({ summary, month }) => {
               width={44}
               tickLine={false}
               axisLine={false}
+              domain={yMax ? [0, yMax] : undefined}
+              ticks={yTicks}
               tickFormatter={shortWon}
               tick={{ fontSize: 12, fill: 'var(--color-muted)' }}
             />
+            {budget > 0 && (
+              <ReferenceLine
+                y={budget}
+                stroke="var(--color-terra)"
+                strokeDasharray="4 4"
+                label={{ value: `예산 ${won(budget)}`, position: 'insideTopRight', fontSize: 11, fill: 'var(--color-terra)' }}
+              />
+            )}
             <Tooltip content={<TrendTooltip month={month} />} cursor={{ stroke: 'var(--color-muted)', strokeWidth: 1 }} />
             <Area
               type="monotone"

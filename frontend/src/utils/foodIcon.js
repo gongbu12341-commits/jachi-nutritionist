@@ -18,6 +18,7 @@ const OTHER = 'other';
 
 // 이모지 대신 FoodIcon이 SVG로 그리는 아이콘의 이름
 export const SCALLION_ICON = 'scallion';
+export const PORK_BELLY_ICON = 'porkBelly';
 
 const FOOD_EMOJI_RULES = [
   // 양념·가공식품 (채소·육류 이름이 들어간 양념이 많아 가장 먼저 검사)
@@ -58,7 +59,9 @@ const FOOD_EMOJI_RULES = [
   ['🥛', [DAIRY, DRINK, OTHER], ['우유', '요거트', '요구르트', '두유', '생크림', '휘핑', '연유', '밀크', '요플레', '야쿠르트', '크림']],
 
   // 육류 (가공육을 생고기보다 먼저)
-  ['🥓', [MEAT, OTHER], ['베이컨', '삼겹살', '오겹살', '햄 ', '슬라이스햄', '로스햄']],
+  ['🥓', [MEAT, OTHER], ['베이컨', '햄 ', '슬라이스햄', '로스햄']],
+  // 🥓는 얇고 구불구불한 베이컨이라 삼겹살로 보이지 않는다. 비계·살코기 층이 보이는 덩어리를 SVG로 그린다.
+  [PORK_BELLY_ICON, [MEAT, OTHER], ['삼겹살', '오겹살', '통삼겹']],
   ['🌭', [MEAT, OTHER], ['소시지', '소세지', '비엔나', '프랑크', '핫도그']],
   ['🍔', [MEAT, OTHER, GRAIN], ['햄버거', '버거', '패티', '떡갈비', '함박']],
   ['🍗', [MEAT, OTHER], ['닭', '치킨', '오리', '윙', '봉 ', '너겟', '가라아게', '칠면조']],
@@ -171,5 +174,5 @@ export const getFoodEmoji = (names, category) => {
 export const ALL_FOOD_EMOJIS = [
   ...new Set([...FOOD_EMOJI_RULES.map(([emoji]) => emoji), ...Object.values(CATEGORY_EMOJI)]),
 ]
-  .filter((emoji) => emoji !== SCALLION_ICON)
+  .filter((emoji) => emoji !== SCALLION_ICON && emoji !== PORK_BELLY_ICON)
   .join('');
