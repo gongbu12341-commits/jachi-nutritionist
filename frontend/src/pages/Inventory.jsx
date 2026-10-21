@@ -7,6 +7,7 @@ import DeleteReasonModal from '../components/DeleteReasonModal';
 import FoodIcon from '../components/FoodIcon';
 import { useNotice } from '../context/NoticeContext';
 import { CATEGORY_STYLE, FOOD_CATEGORIES, getFoodCategory } from '../utils/foodCategories';
+import { groupInventoryItems } from '../utils/inventoryGroups';
 import { getInventoryItemName } from '../utils/utils';
 
 const Inventory = () => {
@@ -16,12 +17,12 @@ const Inventory = () => {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [sort, setSort] = useState('latest');
-  const [openedId, setOpenedId] = useState(null);
+  const [openedId, setOpenedId] = useState(null); // 상세보기로 연 묶음에 들어 있는 식재료 id
   const [editing, setEditing] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState(null); // { ids, label } — 삭제 이유를 고르는 중
+  const [pendingDelete, setPendingDelete] = useState(null); // { ids, label, keepOpenId } — 삭제 이유를 고르는 중
   const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [selectedIds, setSelectedIds] = useState(() => new Set()); // 선택한 묶음 id
   const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
@@ -40,38 +41,40 @@ const Inventory = () => {
     return () => { cancelled = true; };
   }, [notify]);
 
-  const visibleItems = useMemo(() => {
+  // 같은 재료(우유·서울우유)는 한 카드로 묶어 보여 준다.
+  const groups = useMemo(() => groupInventoryItems(items), [items]);
+
+  const visibleGroups = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return items
-      .filter((item) => {
-        const name = `${getInventoryItemName(item)} ${item.food_name ?? ''}`.toLowerCase();
-        const matchesQuery = !normalizedQuery || name.includes(normalizedQuery);
-        const matchesCategory = category === 'all' || category === getFoodCategory(item);
+    return groups
+      .filter((group) => {
+        const names = [group.name, ...group.items.flatMap((item) => [getInventoryItemName(item), item.food_name ?? ''])];
+        const matchesQuery = !normalizedQuery || names.join(' ').toLowerCase().includes(normalizedQuery);
+        const matchesCategory = category === 'all' || category === group.category;
         return matchesQuery && matchesCategory;
       })
       .sort((a, b) => {
-        if (sort === 'name') return getInventoryItemName(a).localeCompare(getInventoryItemName(b), 'ko');
-        if (sort === 'price') return (b.total_price ?? b.price ?? 0) - (a.total_price ?? a.price ?? 0);
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        if (sort === 'name') return a.name.localeCompare(b.name, 'ko');
+        if (sort === 'price') return b.totalPrice - a.totalPrice;
+        return b.latestAt - a.latestAt;
       });
-  }, [items, query, category, sort]);
+  }, [groups, query, category, sort]);
 
   const totalValue = items.reduce((sum, item) => sum + Number(item.total_price ?? item.price ?? 0), 0);
 
-  const categoryCounts = items.reduce((counts, item) => {
-    const key = getFoodCategory(item);
-    counts[key] = (counts[key] ?? 0) + 1;
+  const categoryCounts = groups.reduce((counts, group) => {
+    counts[group.category] = (counts[group.category] ?? 0) + 1;
     return counts;
   }, {});
 
-  const visibleIds = visibleItems.map((item) => item.id);
+  const visibleIds = visibleGroups.map((group) => group.id);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
 
-  const toggleSelection = (itemId) => {
+  const toggleSelection = (groupId) => {
     setSelectedIds((current) => {
       const next = new Set(current);
-      if (next.has(itemId)) next.delete(itemId);
-      else next.add(itemId);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
       return next;
     });
   };
@@ -93,19 +96,20 @@ const Inventory = () => {
   const handleDeleteSelected = () => {
     const count = selectedIds.size;
     if (!count) return;
-    setPendingDelete({ ids: [...selectedIds], label: `선택한 식재료 ${count}개` });
+    const ids = groups.filter((group) => selectedIds.has(group.id)).flatMap((group) => group.items.map((item) => item.id));
+    setPendingDelete({ ids, label: `선택한 식재료 ${count}개` });
   };
 
   // 삭제 이유에 따라 식비 지출 기록을 남기거나(다 먹음) 함께 지운다(잘못 등록).
   const runDelete = async (reason) => {
-    const { ids } = pendingDelete;
+    const { ids, keepOpenId = null } = pendingDelete;
     setPendingDelete(null);
     setIsDeleting(true);
     try {
       await deleteInventoryItems(ids, { removeExpense: reason === 'mistake' });
       const removed = new Set(ids);
       setItems((current) => current.filter((entry) => !removed.has(entry.id)));
-      setOpenedId(null);
+      setOpenedId(keepOpenId);
       closeSelectionMode();
     } catch (error) {
       notify(error.message);
@@ -114,11 +118,18 @@ const Inventory = () => {
     }
   };
 
-  const detailItem = openedId == null ? null : items.find((item) => item.id === openedId);
+  const detailGroup = openedId == null ? null : groups.find((group) => group.items.some((item) => item.id === openedId));
   const closeDetail = useCallback(() => setOpenedId(null), []);
 
-  const handleDeleteOne = (item) => {
-    setPendingDelete({ ids: [item.id], label: `'${getInventoryItemName(item)}'` });
+  // 묶음 전체를 지운다.
+  const handleDeleteGroup = (group) => {
+    setPendingDelete({ ids: group.items.map((item) => item.id), label: `'${group.name}'` });
+  };
+
+  // 묶음 안의 구매 기록 하나만 지운다. 남은 기록이 있으면 상세보기를 그대로 열어 둔다.
+  const handleDeleteOne = (group, item) => {
+    const rest = group.items.find((entry) => entry.id !== item.id);
+    setPendingDelete({ ids: [item.id], label: `'${getInventoryItemName(item)}'`, keepOpenId: rest?.id ?? null });
   };
 
   const beginEdit = (item) => {
@@ -167,7 +178,7 @@ const Inventory = () => {
           <p className="mt-2 text-sm text-muted">카드를 누르면 상세 정보를 보고 고칠 수 있어요.</p>
         </div>
         <div className="flex gap-3">
-          <Summary label="보유 식재료" value={items.length} unit="종" />
+          <Summary label="보유 식재료" value={groups.length} unit="종" />
           <Summary label="총 구매금액" value={totalValue.toLocaleString()} unit="원" />
         </div>
       </header>
@@ -178,7 +189,7 @@ const Inventory = () => {
         <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
           <nav aria-label="식재료 분류" className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide lg:flex-col lg:gap-0.5 lg:rounded-3xl lg:border lg:border-line lg:bg-paper lg:p-2 lg:shadow-soft">
             {FOOD_CATEGORIES.map((item) => {
-              const count = item.key === 'all' ? items.length : categoryCounts[item.key] ?? 0;
+              const count = item.key === 'all' ? groups.length : categoryCounts[item.key] ?? 0;
               const active = category === item.key;
               return (
                 <button
@@ -251,7 +262,7 @@ const Inventory = () => {
             <div className="flex h-80 items-center justify-center text-muted">
               <Loader2 size={30} className="animate-spin" />
             </div>
-          ) : visibleItems.length === 0 ? (
+          ) : visibleGroups.length === 0 ? (
             <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-line text-center">
               <Package size={36} strokeWidth={1.5} className="text-muted/50" />
               {items.length === 0 ? (
@@ -265,14 +276,14 @@ const Inventory = () => {
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
-              {visibleItems.map((item) => (
+              {visibleGroups.map((group) => (
                 <InventoryCard
-                  key={item.id}
-                  item={item}
+                  key={group.id}
+                  group={group}
                   selectionMode={selectionMode}
-                  selected={selectedIds.has(item.id)}
-                  onSelect={() => toggleSelection(item.id)}
-                  onOpen={() => setOpenedId(item.id)}
+                  selected={selectedIds.has(group.id)}
+                  onSelect={() => toggleSelection(group.id)}
+                  onOpen={() => setOpenedId(group.items[0].id)}
                 />
               ))}
             </div>
@@ -280,12 +291,13 @@ const Inventory = () => {
         </div>
       </div>
 
-      {detailItem && !editing && (
+      {detailGroup && !editing && (
         <DetailModal
-          item={detailItem}
+          group={detailGroup}
           onClose={closeDetail}
-          onEdit={() => beginEdit(detailItem)}
-          onDelete={() => handleDeleteOne(detailItem)}
+          onEdit={beginEdit}
+          onDelete={() => handleDeleteGroup(detailGroup)}
+          onDeleteOne={(item) => handleDeleteOne(detailGroup, item)}
           isDeleting={isDeleting}
         />
       )}
@@ -314,11 +326,9 @@ const Summary = ({ label, value, unit }) => (
   </div>
 );
 
-const InventoryCard = ({ item, selectionMode, selected, onSelect, onOpen }) => {
-  const category = getFoodCategory(item);
+const InventoryCard = ({ group, selectionMode, selected, onSelect, onOpen }) => {
+  const { category, main, name } = group;
   const style = CATEGORY_STYLE[category];
-  const name = getInventoryItemName(item);
-  const totalPrice = Number(item.total_price ?? item.price ?? 0);
 
   return (
     <article
@@ -342,13 +352,13 @@ const InventoryCard = ({ item, selectionMode, selected, onSelect, onOpen }) => {
         </span>
       )}
       <div className={`flex aspect-[5/4] items-center justify-center rounded-2xl ${style.tile}`}>
-        <FoodIcon names={[item.original_name, item.custom_name, item.food_name]} category={category} size={46} className="drop-shadow-sm transition-transform duration-200 group-hover:scale-110" />
+        <FoodIcon names={[name, main.original_name, main.custom_name, main.food_name]} category={category} size={46} className="drop-shadow-sm transition-transform duration-200 group-hover:scale-110" />
       </div>
       <div className="px-1 pb-1 pt-3">
         <h2 className="line-clamp-2 min-h-[2.5em] text-sm font-semibold leading-tight text-ink">{name}</h2>
         <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-          <span className="shrink-0 rounded-full bg-cream px-2 py-0.5 font-medium text-muted">{item.quantity ?? 1}{item.unit ?? '개'}</span>
-          <span className="truncate font-semibold text-ink">{totalPrice.toLocaleString()}원</span>
+          <span className="shrink-0 rounded-full bg-cream px-2 py-0.5 font-medium text-muted">{group.quantity}</span>
+          <span className="truncate font-semibold text-ink">{group.totalPrice.toLocaleString()}원</span>
         </div>
       </div>
     </article>
@@ -356,10 +366,11 @@ const InventoryCard = ({ item, selectionMode, selected, onSelect, onOpen }) => {
 };
 
 // 카드를 누르면 뜨는 상세보기. 구매 정보와 영양 정보만 보여 주고, 여기서 바로 수정·삭제한다.
-const DetailModal = ({ item, onClose, onEdit, onDelete, isDeleting }) => {
-  const category = getFoodCategory(item);
+// 여러 번 산 재료는 구매 기록을 한 줄씩 보여 주고 기록마다 고치거나 지울 수 있다.
+const DetailModal = ({ group, onClose, onEdit, onDelete, onDeleteOne, isDeleting }) => {
+  const { category, main: item, name } = group;
   const style = CATEGORY_STYLE[category];
-  const name = getInventoryItemName(item);
+  const isGroup = group.items.length > 1;
   const hasNutrition = item.calories != null;
   const formatWon = (value) => `${Number(value ?? 0).toLocaleString()}원`;
   const formatGram = (value) => `${Number(value ?? 0).toLocaleString()}g`;
@@ -375,7 +386,7 @@ const DetailModal = ({ item, onClose, onEdit, onDelete, isDeleting }) => {
       <div role="dialog" aria-modal="true" aria-labelledby="detail-title" onMouseDown={(event) => event.stopPropagation()} className="modal max-w-sm p-6">
         <div className="flex items-start gap-4">
           <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl ${style.tile}`}>
-            <FoodIcon names={[item.original_name, item.custom_name, item.food_name]} category={category} size={32} />
+            <FoodIcon names={[name, item.original_name, item.custom_name, item.food_name]} category={category} size={32} />
           </div>
           <div className="min-w-0 flex-1 pt-1">
             <h2 id="detail-title" className="break-words text-lg font-bold leading-snug text-ink">{name}</h2>
@@ -386,11 +397,35 @@ const DetailModal = ({ item, onClose, onEdit, onDelete, isDeleting }) => {
 
         <section className="mt-6">
           <h3 className="text-xs font-semibold text-muted">구매 정보</h3>
-          <dl className="mt-2 grid grid-cols-3 gap-2">
-            <Stat label="수량" value={`${item.quantity ?? 1}${item.unit ?? '개'}`} />
-            <Stat label="단가" value={formatWon(item.price)} />
-            <Stat label="총액" value={formatWon(item.total_price ?? item.price)} />
-          </dl>
+          {isGroup ? (
+            <>
+              <dl className="mt-2 grid grid-cols-3 gap-2">
+                <Stat label="수량" value={group.quantity} />
+                <Stat label="구매" value={`${group.items.length}번`} />
+                <Stat label="총액" value={formatWon(group.totalPrice)} />
+              </dl>
+              <ul className="mt-2 divide-y divide-line/60 rounded-2xl border border-line">
+                {group.items.map((entry) => (
+                  <li key={entry.id} className="flex items-center gap-1 py-2 pl-3.5 pr-1.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-ink">{getInventoryItemName(entry)}</p>
+                      <p className="text-xs text-muted">
+                        {formatShortDate(entry.created_at)} · {entry.quantity ?? 1}{entry.unit ?? '개'} · {formatWon(entry.total_price ?? entry.price)}
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => onEdit(entry)} aria-label={`${getInventoryItemName(entry)} 수정`} className="icon-btn"><Pencil size={15} /></button>
+                    <button type="button" onClick={() => onDeleteOne(entry)} disabled={isDeleting} aria-label={`${getInventoryItemName(entry)} 삭제`} className="icon-btn text-danger"><Trash2 size={15} /></button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <dl className="mt-2 grid grid-cols-3 gap-2">
+              <Stat label="수량" value={`${item.quantity ?? 1}${item.unit ?? '개'}`} />
+              <Stat label="단가" value={formatWon(item.price)} />
+              <Stat label="총액" value={formatWon(item.total_price ?? item.price)} />
+            </dl>
+          )}
         </section>
 
         <section className="mt-5">
@@ -409,15 +444,22 @@ const DetailModal = ({ item, onClose, onEdit, onDelete, isDeleting }) => {
 
         <div className="mt-6 flex gap-2">
           <button type="button" onClick={onDelete} disabled={isDeleting} className="btn btn-secondary flex-1 py-3 text-danger">
-            {isDeleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} 삭제
+            {isDeleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} {isGroup ? '모두 삭제' : '삭제'}
           </button>
-          <button type="button" onClick={onEdit} className="btn btn-primary flex-[2] py-3">
-            <Pencil size={16} /> 수정
-          </button>
+          {!isGroup && (
+            <button type="button" onClick={() => onEdit(item)} className="btn btn-primary flex-[2] py-3">
+              <Pencil size={16} /> 수정
+            </button>
+          )}
         </div>
       </div>
     </div>
   );
+};
+
+const formatShortDate = (iso) => {
+  const date = new Date(iso);
+  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
 };
 
 const Stat = ({ label, value, accent = false }) => (

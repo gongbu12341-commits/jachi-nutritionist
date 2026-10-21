@@ -19,6 +19,8 @@ const OTHER = 'other';
 // 이모지 대신 FoodIcon이 SVG로 그리는 아이콘의 이름
 export const SCALLION_ICON = 'scallion';
 export const PORK_BELLY_ICON = 'porkBelly';
+export const TOFU_ICON = 'tofu';
+const SVG_ICONS = [SCALLION_ICON, PORK_BELLY_ICON, TOFU_ICON];
 
 const FOOD_EMOJI_RULES = [
   // 양념·가공식품 (채소·육류 이름이 들어간 양념이 많아 가장 먼저 검사)
@@ -85,7 +87,9 @@ const FOOD_EMOJI_RULES = [
   ['🍅', [VEG, FRUIT], ['토마토', '방울토마토', '대추토마토']],
   ['🌽', [VEG, GRAIN], ['옥수수', '초당옥수수']],
   ['🫛', [VEG], ['완두', '풋콩', '깍지콩', '줄기콩', '그린빈', '에다마메']],
-  ['🫘', [VEG, GRAIN, OTHER], ['두부', '순두부', '연두부', '콩', '낫또', '병아리콩', '렌틸', '팥', '강낭콩', '서리태', '유부']],
+  // 두부 모양 이모지가 없어(🫘는 콩) 하얀 두부 덩어리를 SVG로 그린다.
+  [TOFU_ICON, [VEG, GRAIN, OTHER], ['두부', '순두부', '연두부']],
+  ['🫘', [VEG, GRAIN, OTHER], ['콩', '낫또', '병아리콩', '렌틸', '팥', '강낭콩', '서리태', '유부']],
   ['🥑', [VEG, FRUIT], ['아보카도']],
   // 대파 모양 이모지가 없어 직접 그린 SVG를 쓴다. (🌿는 허브 잔가지처럼 보여 대파로 알아보기 어렵다)
   [SCALLION_ICON, [VEG], ['대파', '쪽파', '실파', '파 ']],
@@ -174,5 +178,5 @@ export const getFoodEmoji = (names, category) => {
 export const ALL_FOOD_EMOJIS = [
   ...new Set([...FOOD_EMOJI_RULES.map(([emoji]) => emoji), ...Object.values(CATEGORY_EMOJI)]),
 ]
-  .filter((emoji) => emoji !== SCALLION_ICON && emoji !== PORK_BELLY_ICON)
+  .filter((emoji) => !SVG_ICONS.includes(emoji))
   .join('');
