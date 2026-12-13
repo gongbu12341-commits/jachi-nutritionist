@@ -1,3 +1,4 @@
+import CookWave from "../components/cookwave/CookWave";
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Star, MessageCircle, ArrowLeft, Send, Eye, Loader2, ThumbsUp, Pencil, Trash2, Check, X, CircleCheck, UtensilsCrossed, Boxes } from 'lucide-react';
@@ -489,6 +490,7 @@ const RecipeDetail = () => {
 
           {steps.length > 0 && (
             <section>
+              <CookWave key={id} title={post.title} steps={steps} ingredients={ingredientRows} />
               <h2 className="text-2xl font-bold">이렇게 만들어요</h2>
               <ol className="mt-5 space-y-5">
                 {steps.map((step, index) => (
