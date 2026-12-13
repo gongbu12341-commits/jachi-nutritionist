@@ -1,16 +1,16 @@
 import { useCookingTools } from './useCookingTools';
-import Coach from './Coach';
-import { useImperativeHandle, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Hand, Timer as TimerIcon, X } from 'lucide-react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Volume2, VolumeX, Bell, BellOff, SwitchCamera, Video, VideoOff, ChevronDown, Hand, Timer as TimerIcon, X } from 'lucide-react';
 import { classify, Gate, Timer } from './gesture.mjs';
 
 const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const modelAssetPath = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const pad = n => String(n).padStart(2, '0');
 
-function Camera({ onCommand, video: sharedVideo, enabled, enable, device, select }) {
+function Camera({ onCommand }) {
   const video = useRef(null);
-  useImperativeHandle(sharedVideo, () => video.current, []);
+  const [enabled, enable] = useState(false);
+  const [device, select] = useState('');
   const meter = useRef(null);
   const [rear, setRear] = useState(false);
   const [devices, list] = useState([]);
@@ -95,38 +95,48 @@ function Camera({ onCommand, video: sharedVideo, enabled, enable, device, select
     return release;
   }, [enabled, device, enable, select]);
 
-  return <div className="space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <button className="btn btn-secondary" onClick={() => {
-        status(enabled ? '' : '카메라 연결 중'); enable(!enabled);
-      }}>{enabled ? '카메라 끄기' : '카메라 켜기'}</button>
-      {enabled && <button className="btn btn-secondary md:hidden" onClick={() => {
-        select(rear ? 'user' : 'environment'); status('카메라 전환 중');
-      }}>{rear ? '전면으로 전환' : '후면으로 전환'}</button>}
-      {enabled && <select aria-label="카메라 선택" className="hidden md:block max-w-[55%] rounded-xl border border-line bg-paper p-2" value={device}
-        onChange={e => { select(e.target.value); status('카메라 연결 중'); }}>
-        <option value="">기본 카메라</option>
-        <option value="user">전면 카메라</option>
-        <option value="environment">후면 카메라</option>
-        {devices.map((d,i) => <option key={d.deviceId} value={d.deviceId}>{d.label || '카메라 '+(i+1)}</option>)}
-      </select>}
+  return <div className="space-y-2">
+    <div className={enabled ? 'grid grid-cols-[36%_1fr] items-center gap-3 md:block md:space-y-3' : ''}>
+      <video ref={video} hidden={!enabled} muted playsInline autoPlay
+        style={{transform:rear?'none':'scaleX(-1)'}}
+        className="h-[clamp(128px,19dvh,164px)] w-full rounded-2xl bg-espresso object-contain md:h-56" />
+      <div className="min-w-0 space-y-2">
+        {enabled && <>
+          <div className="flex items-center gap-2 text-sm font-bold"><Hand size={16} className="text-caramel"/>손동작 인식</div>
+          <p className="break-keep text-sm leading-snug text-muted">{message}</p>
+          <div className="h-1 overflow-hidden rounded-full bg-cream-deep" aria-hidden="true"><div ref={meter} className="h-full w-0 rounded-full bg-caramel transition-[width] duration-75" /></div>
+        </>}
+        <div className="flex items-center gap-2">
+          <button aria-label={enabled?'카메라 끄기':'카메라 켜기'} className={'btn min-h-11 '+(enabled?'btn-secondary flex-1 px-2':'btn-primary w-full')} onClick={() => {
+            status(enabled ? '' : '카메라 연결 중'); enable(!enabled);
+          }}>{enabled ? <><VideoOff size={17}/>끄기</> : <><Video size={18}/>카메라 켜기</>}</button>
+          {enabled && <button aria-label={rear?'전면으로 전환':'후면으로 전환'} className="btn btn-secondary min-h-11 flex-1 px-2 md:hidden" onClick={() => {
+            select(rear ? 'user' : 'environment'); status('카메라 전환 중');
+          }}><SwitchCamera size={18}/>{rear?'전면':'후면'}</button>}
+          {enabled && <select aria-label="카메라 선택" className="hidden max-w-[60%] rounded-xl border border-line bg-paper p-2 md:block" value={device}
+            onChange={e => { select(e.target.value); status('카메라 연결 중'); }}>
+            <option value="">기본 카메라</option>
+            <option value="user">전면 카메라</option>
+            <option value="environment">후면 카메라</option>
+            {devices.map((d,i) => <option key={d.deviceId} value={d.deviceId}>{d.label || '카메라 '+(i+1)}</option>)}
+          </select>}
+        </div>
+        {!enabled && <p className="text-center text-sm text-muted">{message || '카메라를 켜면 손짓으로 조리할 수 있어요.'}</p>}
+      </div>
     </div>
-    <video ref={video} hidden={!enabled} muted playsInline autoPlay style={{transform: rear ? 'none' : 'scaleX(-1)'}} className="max-h-44 md:max-h-60 w-full rounded-2xl bg-espresso object-contain" />
-    {enabled && <div className="h-1.5 overflow-hidden rounded-full bg-cream-deep" aria-hidden="true"><div ref={meter} className="h-full w-0 rounded-full bg-caramel transition-[width] duration-75" /></div>}
-    <p className="text-sm text-muted">{message || '카메라를 켜면 손짓으로 조리할 수 있어요.'}</p>
-    <div className="rounded-xl bg-cream p-4 text-sm leading-7">
-      <p>👌 다음 · 엄지와 검지 끝을 맞대세요.</p>
-      <p>👉 이전 · 엄지와 검지만 펴세요.</p>
-      <p>🤙 타이머 · 엄지와 새끼손가락만 펴세요.</p>
-      <p className="text-muted">막대가 찰 때까지 유지한 뒤 손을 잠시 내려 주세요.</p>
-    </div>
+    <details className="group text-sm">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between border-t border-line font-bold">손동작 사용법<ChevronDown size={17} className="group-open:rotate-180"/></summary>
+      <div className="rounded-xl bg-cream p-3 leading-7">
+        <p>👌 다음 · 엄지와 검지 끝을 맞대세요.</p>
+        <p>👉 이전 · 엄지와 검지만 펴세요.</p>
+        <p>🤙 타이머 · 엄지와 새끼손가락만 펴세요.</p>
+        <p className="text-muted">막대가 차면 손을 잠시 내려 주세요.</p>
+      </div>
+    </details>
   </div>;
 }
 
 function Cooking({ title, steps, ingredients, close }) {
-  const video = useRef(null);
-  const [enabled, enable] = useState(false);
-  const [device, select] = useState('');
   const dialog = useRef(null);
   const [index, move] = useState(0);
   const [minutes, setMinutes] = useState('5');
@@ -166,47 +176,55 @@ function Cooking({ title, steps, ingredients, close }) {
   }
   return <dialog ref={dialog} onClickCapture={tools.prepare} aria-label="손짓 조리 모드" onCancel={e => { e.preventDefault(); close(); }}
     className="m-auto h-dvh max-h-dvh w-full max-w-5xl overflow-y-auto overscroll-contain bg-cream px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] text-ink shadow-xl backdrop:bg-black/50 md:h-auto md:max-h-[94dvh] md:w-[94vw] md:rounded-[28px] md:p-7">
-    <div className="mb-3 flex items-center justify-between gap-4">
-      <div><div className="text-sm font-bold text-caramel">CookWave · 손짓 조리</div>
-      <h2 className="break-words text-xl md:text-2xl font-bold">{title}</h2></div>
-      <button aria-label="조리 모드 닫기" className="btn btn-secondary shrink-0" onClick={close}><X size={20} /></button>
-    </div>
-    <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-bold">
-      {tools.canSpeak && <button className="rounded-full border border-line bg-paper px-3 py-2.5" aria-pressed={tools.voice} onClick={()=>tools.setVoice(!tools.voice)}>음성 안내 {tools.voice?'켜짐':'꺼짐'}</button>}
-      {!!window.AudioContext && <button className="rounded-full border border-line bg-paper px-3 py-2.5" aria-pressed={tools.sound} onClick={()=>tools.setSound(!tools.sound)}>종료음 {tools.sound?'켜짐':'꺼짐'}</button>}
-      <span className="text-muted">{tools.awake?'화면 유지 중':'화면 유지 안 됨'}</span>
+    <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2 text-sm font-bold text-caramel">CookWave
+          <span className="text-[11px] font-medium text-muted">{tools.awake?'화면 유지 중':'화면 유지 안 됨'}</span>
+        </div>
+        <h2 className="break-words text-xl font-bold leading-tight md:text-2xl">{title}</h2>
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        {tools.canSpeak && <button title="음성 안내" aria-label={'음성 안내 '+(tools.voice?'켜짐':'꺼짐')} className="btn btn-secondary size-11 p-0 aria-pressed:bg-butter aria-pressed:text-on-honey" aria-pressed={tools.voice} onClick={()=>tools.setVoice(!tools.voice)}>{tools.voice?<Volume2 size={19}/>:<VolumeX size={19}/>}</button>}
+        {!!window.AudioContext && <button title="타이머 종료음" aria-label={'종료음 '+(tools.sound?'켜짐':'꺼짐')} className="btn btn-secondary size-11 p-0 aria-pressed:bg-butter aria-pressed:text-on-honey" aria-pressed={tools.sound} onClick={()=>tools.setSound(!tools.sound)}>{tools.sound?<Bell size={18}/>:<BellOff size={18}/>}</button>}
+        <button aria-label="조리 모드 닫기" className="btn btn-ghost size-11 p-0" onClick={close}><X size={22} /></button>
+      </div>
     </div>
     <div className="grid items-start gap-3 md:gap-5 md:grid-cols-[1.3fr_1fr]">
       <div className="contents md:block md:min-w-0 md:space-y-5">
-        <div className="min-w-0 rounded-3xl bg-paper p-4 md:p-6">
-        <div className="font-bold text-caramel">{index+1} / {steps.length} 단계</div>
-        <progress aria-label="조리 진행률" className="my-2 md:my-4 h-2 w-full accent-caramel" value={index+1} max={steps.length}/>
-        <p aria-live="polite" className="min-h-32 whitespace-pre-line break-words text-xl md:text-2xl font-bold leading-relaxed">{steps[index]}</p>
-        <div className="my-3 md:my-5 flex justify-between">
+        <div className="min-w-0 rounded-3xl bg-paper px-4 pt-4 pb-1 md:px-6 md:pt-6">
+        <div className="flex items-center gap-4">
+          <span className="shrink-0 text-sm font-bold text-caramel">{index+1} / {steps.length} 단계</span>
+          <div role="progressbar" aria-label="조리 진행률" aria-valuenow={index+1} aria-valuemin={0} aria-valuemax={steps.length} className="flex flex-1 gap-1">
+            {steps.map((_,j)=><span key={j} className={'h-1.5 flex-1 rounded-full '+(j<=index?'bg-caramel':'bg-cream-deep')}/>)}
+          </div>
+        </div>
+        <p aria-live="polite" className="mt-3 whitespace-pre-line break-words break-keep text-[21px] font-bold leading-snug md:text-2xl">{steps[index]}</p>
+        <div className="mt-4 grid grid-cols-[1fr_1.5fr] gap-3 [&>button]:min-h-11">
           <button className="btn btn-secondary disabled:opacity-40" disabled={!index} onClick={() => act(-1)}>← 이전</button>
           {index+1===steps.length ? <button className="btn btn-primary" onClick={close}>조리 마치기</button> :
           <button className="btn btn-primary" onClick={() => act(1)}>다음 →</button>}
         </div>
-        {!!ingredients.length && <details className="border-t border-line pt-4"><summary className="cursor-pointer font-bold">재료와 분량</summary>
+        {!!ingredients.length && <details className="group mt-3 border-t border-line"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-bold">재료와 분량<ChevronDown size={17} className="group-open:rotate-180"/></summary>
           {ingredients.map((item,j) => <p className="mt-2" key={j}>{item.name} {item.amount}</p>)}</details>}
         </div>
-        {enabled && <Coach voice={tools.voice} key={device} video={video} title={title} steps={steps} index={index}/>}
       </div>
-      <div className="min-w-0 space-y-3 rounded-3xl bg-paper p-3 md:p-5">
-        <div className="space-y-2 rounded-2xl bg-butter p-3 md:p-4 text-on-honey">
-          <div className="flex items-center gap-2 font-bold"><TimerIcon size={18}/>{running ? origin+'단계 · ' : ''}조리 타이머</div>
-          {running ? <div className="flex flex-wrap items-center justify-between gap-2">
-            <strong role="timer" className="text-4xl tabular-nums">{remaining===0 ? '시간 종료' : pad(Math.floor(remaining/60))+':'+pad(remaining%60)}</strong>
-            {remaining>0 && <button className="font-bold underline" onClick={() => {timer.current.clear();display(null);}}>취소</button>}
-          </div> : <div className="flex flex-wrap items-center gap-2">
-            <input aria-label="분" className="w-16 rounded-lg bg-white p-2" inputMode="numeric" type="number" min="0" max="99" value={minutes} onChange={e=>setMinutes(e.target.value)}/>분
-            <input aria-label="초" className="w-16 rounded-lg bg-white p-2" inputMode="numeric" type="number" min="0" max="59" value={seconds} onChange={e=>setSeconds(e.target.value)}/>초
-            <button className="btn btn-primary" onClick={()=>act(2)}>시작</button>
-          </div>}
+      <div className="min-w-0 space-y-3 rounded-3xl bg-paper px-3 pt-3 pb-1 md:p-5">
+        <div className="rounded-2xl bg-butter px-3 py-2 text-on-honey">
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <div className="flex items-center gap-1 text-sm font-bold"><TimerIcon size={17}/>{running ? origin+'단계' : '타이머'}</div>
+            {running ? <>
+              <strong role="timer" className="text-3xl tabular-nums">{remaining===0 ? '시간 종료' : pad(Math.floor(remaining/60))+':'+pad(remaining%60)}</strong>
+              {remaining>0 && <button className="min-h-11 px-2 text-sm font-bold underline" onClick={() => {timer.current.clear();display(null);}}>취소</button>}
+            </> : <div className="flex items-center gap-1 text-sm">
+              <input aria-label="분" className="h-11 w-11 rounded-xl bg-white text-center text-base" inputMode="numeric" type="number" min="0" max="99" value={minutes} onChange={e=>setMinutes(e.target.value)}/>분
+              <input aria-label="초" className="h-11 w-11 rounded-xl bg-white text-center text-base" inputMode="numeric" type="number" min="0" max="59" value={seconds} onChange={e=>setSeconds(e.target.value)}/>초
+              <button className="btn btn-primary ml-1 min-h-11 px-4" onClick={()=>act(2)}>시작</button>
+            </div>}
+          </div>
           {error && <p role="alert">{error}</p>}
           {running && <p className="text-xs">조리 모드를 닫으면 타이머도 종료돼요.</p>}
         </div>
-        <Camera onCommand={act} video={video} enabled={enabled} enable={enable} device={device} select={select}/>
+        <Camera onCommand={act}/>
       </div>
     </div>
   </dialog>;
