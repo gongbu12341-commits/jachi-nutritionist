@@ -1,7 +1,8 @@
 import { useCookingTools } from './useCookingTools';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Volume2, VolumeX, Bell, BellOff, SwitchCamera, Video, VideoOff, ChevronDown, Hand, Timer as TimerIcon, X } from 'lucide-react';
-import { classify, Gate, Timer } from './gesture.mjs';
+import { usePersonal } from './usePersonal';
+import { Timer } from './gesture.mjs';
 
 const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const modelAssetPath = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -15,14 +16,15 @@ function Camera({ onCommand }) {
   const [rear, setRear] = useState(false);
   const [devices, list] = useState([]);
   const [message, status] = useState('');
-  const command = useEffectEvent(onCommand);
+  const { frame: handlePose, reconnect, ...personal } = usePersonal();
+  const [ready, setReady] = useState(false);
+  const processPose = useEffectEvent((...args) => handlePose(...args, onCommand));
+  const interrupted = useEffectEvent(() => { reconnect(); setReady(false); });
 
   useEffect(() => {
     if (!enabled) return;
     const view = video.current;
-    const gate = new Gate();
-    const labels = {1:'다음 단계', '-1':'이전 단계', 2:'타이머'};
-    let feedback = '';
+
     let disposed = false, stream, model, frame, last = -1;
     function release() {
       disposed = true;
@@ -34,6 +36,7 @@ function Camera({ onCommand }) {
     }
     function fail(text) {
       if (disposed) return;
+      interrupted();
       release();
       enable(false);
       select('');
@@ -47,13 +50,9 @@ function Camera({ onCommand }) {
           last = view.currentTime;
           const t = performance.now();
           const result = model.detectForVideo(view, t);
-          const pose = classify(result.landmarks[0], result.worldLandmarks?.[0], view.videoWidth / view.videoHeight);
-          const action = gate.update(pose, t);
-          if (action) feedback = command(action);
-          meter.current.style.width = Math.round(gate.progress * 100) + '%';
-          status(gate.locked ? feedback + ' · 손을 잠시 내려 주세요'
-            : gate.key ? labels[gate.key] + ' · 그대로 유지하세요'
-            : result.landmarks[0] ? '손동작을 보여 주세요' : '카메라에 한 손을 보여 주세요');
+          const [progress, text] = processPose(result.landmarks[0], result.worldLandmarks?.[0], view.videoWidth / view.videoHeight, t);
+          meter.current.style.width = Math.round(progress * 100) + '%';
+          status(text);
         }
         frame = requestAnimationFrame(loop);
       } catch { fail('손동작을 읽지 못했어요. 카메라를 다시 켜 주세요.'); }
@@ -88,6 +87,7 @@ function Camera({ onCommand }) {
           baseOptions: { modelAssetPath }, runningMode: 'VIDEO', numHands: 1
         });
         if (disposed) return release();
+        setReady(true);
         loop();
       } catch { fail(error); }
     }
@@ -108,13 +108,13 @@ function Camera({ onCommand }) {
         </>}
         <div className="flex items-center gap-2">
           <button aria-label={enabled?'카메라 끄기':'카메라 켜기'} className={'btn min-h-11 '+(enabled?'btn-secondary flex-1 px-2':'btn-primary w-full')} onClick={() => {
-            status(enabled ? '' : '카메라 연결 중'); enable(!enabled);
+            reconnect(); setReady(false); status(enabled ? '' : '카메라 연결 중'); enable(!enabled);
           }}>{enabled ? <><VideoOff size={17}/>끄기</> : <><Video size={18}/>카메라 켜기</>}</button>
           {enabled && <button aria-label={rear?'전면으로 전환':'후면으로 전환'} className="btn btn-secondary min-h-11 flex-1 px-2 md:hidden" onClick={() => {
-            select(rear ? 'user' : 'environment'); status('카메라 전환 중');
+            reconnect(); setReady(false); select(rear ? 'user' : 'environment'); status('카메라 전환 중');
           }}><SwitchCamera size={18}/>{rear?'전면':'후면'}</button>}
           {enabled && <select aria-label="카메라 선택" className="hidden max-w-[60%] rounded-xl border border-line bg-paper p-2 md:block" value={device}
-            onChange={e => { select(e.target.value); status('카메라 연결 중'); }}>
+            onChange={e => { reconnect(); setReady(false); select(e.target.value); status('카메라 연결 중'); }}>
             <option value="">기본 카메라</option>
             <option value="user">전면 카메라</option>
             <option value="environment">후면 카메라</option>
@@ -124,7 +124,8 @@ function Camera({ onCommand }) {
         {!enabled && <p className="text-center text-sm text-muted">{message || '카메라를 켜면 손짓으로 조리할 수 있어요.'}</p>}
       </div>
     </div>
-    <details className="group text-sm">
+    <PersonalPanel {...personal} ready={ready}/>
+    {!personal.profile?.active && !personal.draft && <details className="group text-sm">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between border-t border-line font-bold">손동작 사용법<ChevronDown size={17} className="group-open:rotate-180"/></summary>
       <div className="rounded-xl bg-cream p-3 leading-7">
         <p>👌 다음 · 엄지와 검지 끝을 맞대세요.</p>
@@ -132,7 +133,7 @@ function Camera({ onCommand }) {
         <p>🤙 타이머 · 엄지와 새끼손가락만 펴세요.</p>
         <p className="text-muted">막대가 차면 손을 잠시 내려 주세요.</p>
       </div>
-    </details>
+    </details>}
   </div>;
 }
 
@@ -236,4 +237,46 @@ export default function CookWave(props) {
     <button className="btn btn-primary" onClick={()=>setOpen(true)}><Hand size={18}/>CookWave 사용하기</button>
     {open && <Cooking {...props} close={()=>setOpen(false)}/>}
   </div>;
+}
+
+function PersonalPanel({draft,profile,edit,record,save,note,ready,actions,names}) {
+  const btn='btn btn-secondary min-h-11 px-3 text-sm'
+  const main='btn btn-primary min-h-11 px-3 text-sm disabled:opacity-50'
+  const n=draft?.groups.length
+  const active=profile?.active
+  const [deleting,ask]=useState(false)
+  return <section className="space-y-2 rounded-2xl border border-line bg-cream p-3 text-sm leading-relaxed">
+    <strong className="block text-caramel">{draft ? n===3?'손동작 테스트':(n+1)+' / 3 · '+names[actions[n]] : active?'내 손동작 사용 중':'기본 손동작 사용 중'}</strong>
+    {draft ? <>
+      <p className="text-muted">등록과 테스트 중에는 손짓으로 조리 명령이 실행되지 않아요.</p>
+      {n<3 ? <>
+        <p>손가락을 펴거나 접어 서로 다른 모양을 만드세요. 시작 후 약 3초간 한 손을 유지하세요.</p>
+        <p className="text-muted">예시 · 손바닥 / 브이 / 주먹</p>
+        <div className="flex flex-wrap gap-2">
+          {draft.recording?<button className={btn} onClick={()=>edit({...draft,recording:false})}>수집 중지</button>:
+          <button className={main} disabled={!ready} onClick={record}>{ready?'등록 시작':'카메라 준비 필요'}</button>}
+          {n>0&&<button className={btn} onClick={()=>edit({groups:draft.groups.slice(0,-1),seen:[]})}>한 단계 뒤로</button>}
+        </div>
+      </>:<>
+        <p>세 동작을 한 번씩 보여 주고 매번 손을 내리세요. 표시된 명령이 맞는지 확인하세요.</p>
+        <div className="flex flex-wrap gap-2 font-bold">{actions.map(k=><span key={k}>{draft.seen.includes(k)?'✓':'○'} {names[k]}</span>)}</div>
+        <div className="flex flex-wrap gap-2">
+          <button className={main} disabled={draft.seen.length!==3} onClick={()=>save({active:true,groups:draft.groups})}>저장하고 적용</button>
+          <button className={btn} onClick={()=>edit({groups:[],seen:[]})}>다시 등록</button>
+        </div>
+      </>}
+      <button className={btn} onClick={()=>edit(null)}>취소</button>
+    </>:deleting?<><p>저장된 세 동작을 삭제할까요?</p>
+      <button className={btn} onClick={()=>{ask(false);save(null)}}>삭제 확인</button>
+      <button className={btn} onClick={()=>ask(false)}>취소</button></>:<>
+      <div className="flex flex-wrap gap-2">
+        <button className={main} disabled={!ready} onClick={()=>edit({groups:[],seen:[]})}>{profile?'다시 등록':'내 손동작 등록'}</button>
+        {profile&&<><button className={btn} onClick={()=>save({...profile,active:!active})}>{active?'기본으로 전환':'내 손동작 사용'}</button>
+        <button className={btn} onClick={()=>ask(true)}>삭제</button></>}
+      </div>
+      {!ready&&<p>카메라를 켜면 등록할 수 있어요.</p>}
+    </>}
+    <p className="text-xs text-muted">영상은 저장하지 않아요. 손 모양 특징값은 이 브라우저에 저장하며 비회원은 같은 설정을 공유해요.</p>
+    <p role="status" className="text-caramel">{note}</p>
+  </section>
 }
