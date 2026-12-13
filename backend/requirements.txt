@@ -24,3 +24,5 @@ opencv-python-headless
 
 # 키 없이 영수증을 읽는 로컬 OCR(EasyOCR·RapidOCR)은 무거워서 requirements-ocr.txt로 분리했다.
 # 서버(배포)에는 설치하지 않고, 로컬 개발(requirements-dev.txt)에서만 함께 설치한다.
+
+httpx==0.28.1
