@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from .database import Base, engine, get_conn, get_db
 from .levels import exp_sql, level_of
+from .routers import cookwave
 from .routers import auth, budget, chat, inventory, levels, ocr
 from .security import get_current_user
 
@@ -46,6 +47,7 @@ app.include_router(inventory.router, prefix="/api")
 app.include_router(ocr.router, prefix="/api")
 app.include_router(levels.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
+app.include_router(cookwave.router, prefix="/api")
 app.include_router(budget.router, prefix="/api")
 
 
